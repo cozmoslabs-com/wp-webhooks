@@ -612,6 +612,25 @@ class WP_Webhooks_Pro_Webhook {
 	 */
 
 	/**
+	 * Admin URL of the page that lists the webhook URLs of a trigger (Send Data) or the action URLs (Receive Data).
+	 *
+	 * @since 3.5.1
+	 * @param string $type  action or trigger
+	 * @param string $group The trigger slug, e.g. create_user. Action URLs are not bound to an action.
+	 *
+	 * @return string
+	 */
+	public function get_endpoint_admin_url( $type, $group = '' ){
+		if( $type === 'trigger' ){
+			$query = '&wpwhprovrs=send-data&wpwh-trigger=' . sanitize_title( $group );
+		} else {
+			$query = '&wpwhprovrs=receive-data#nav-webhook-actions';
+		}
+
+		return admin_url( 'admin.php?page=' . WPWHPRO()->settings->get_page_name() . $query );
+	}
+
+	/**
 	 * Display the actions in our backend actions table
 	 *
 	 * The structure to include your recpient looks like this:

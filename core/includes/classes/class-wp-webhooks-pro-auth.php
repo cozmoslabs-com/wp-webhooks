@@ -413,7 +413,7 @@ class WP_Webhooks_Pro_Authentication {
 	 * Add a authentication template
 	 *
 	 * @param string $name - the name of the authentication template
-	 * @return bool - True if the creation was successful, false if not
+	 * @return int|bool - The ID of the new template, false if the creation failed
 	 */
 	public function add_template( $name, $auth_type ){
 
@@ -435,10 +435,26 @@ class WP_Webhooks_Pro_Authentication {
 		}
 
 		$sql = 'INSERT INTO {prefix}' . $this->authentication_table_data['table_name'] . ' (' . trim($sql_keys, ', ') . ') VALUES (' . trim($sql_values, ', ') . ');';
-		WPWHPRO()->sql->run($sql);
+		$id = WPWHPRO()->sql->run( $sql, OBJECT, array( 'return_id' => true ) );
 
-		return true;
+		//insert_id keeps the ID of an earlier insert when this one fails
+		global $wpdb;
+		if( ! empty( $wpdb->last_error ) || empty( $id ) ){
+			return false;
+		}
 
+		return intval( $id );
+
+	}
+
+	/**
+	 * Admin URL of the Authentication tab, where the fields of a template are filled in
+	 *
+	 * @since 3.5.1
+	 * @return string
+	 */
+	public function get_admin_url(){
+		return admin_url( 'admin.php?page=' . WPWHPRO()->settings->get_page_name() . '&wpwhprovrs=authentication' );
 	}
 
 	/**

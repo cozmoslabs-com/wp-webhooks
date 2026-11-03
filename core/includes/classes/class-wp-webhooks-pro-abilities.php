@@ -15,6 +15,8 @@ class WP_Webhooks_Pro_Abilities {
 	const NAMESPACE_NAME         = 'wp-webhooks';
 	const CATEGORY_NAME          = 'wp-webhooks';
 	const SCHEMA_CACHE_VERSION   = '5';
+	const RUN_AS_USER_SETTING    = 'wpwhpro_abilities_run_as_user';
+	const OPTION_ACTION_SETTINGS = 'wpwhpro_abilities_consumer_action_settings';
 	const CONSUMER_ACTIONS       = array(
 		'run_ability',
 		'list_abilities',
@@ -236,7 +238,25 @@ class WP_Webhooks_Pro_Abilities {
 			$is_allowed = $this->is_license_active();
 		}
 
-		return apply_filters( 'wpwhpro/abilities/is_action_allowed_for_ability', $is_allowed, $action );
+		$is_allowed = apply_filters( 'wpwhpro/abilities/is_action_allowed_for_ability', $is_allowed, $action );
+
+		//The management gate is applied after the filter so it cannot be bypassed
+		if( $this->is_management_action_blocked( $action ) ){
+			$is_allowed = false;
+		}
+
+		return $is_allowed;
+	}
+
+	/**
+	 * Check whether a management action is blocked by the plugin-level gate.
+	 *
+	 * @param array $action
+	 *
+	 * @return bool
+	 */
+	private function is_management_action_blocked( $action ) {
+		return WPWHPRO()->management->is_management_action( $action ) && ! WPWHPRO()->management->is_enabled();
 	}
 
 	/**
@@ -260,6 +280,10 @@ class WP_Webhooks_Pro_Abilities {
 	 * @return string
 	 */
 	private function get_action_not_allowed_message( $action ) {
+		if( $this->is_management_action_blocked( $action ) ){
+			return __( 'Management abilities are disabled. Activate "Allow management abilities" within the WP Webhooks settings first.', 'wp-webhooks' );
+		}
+
 		if( $this->is_ability_consumer_action( $action ) ){
 			return __( 'This action consumes abilities and cannot be exposed as an ability.', 'wp-webhooks' );
 		}
@@ -433,6 +457,27 @@ class WP_Webhooks_Pro_Abilities {
 	 */
 	public function is_ability_request( $response_body ) {
 		return is_array( $response_body ) && isset( $response_body['method'] ) && $response_body['method'] === 'ABILITY';
+	}
+
+	/**
+	 * Return the user ID chosen in the "Execute as user" setting of an action.
+	 *
+	 * Webhook URLs are not bound to an action, so the setting is stored per action
+	 * and applies to every webhook URL that calls it.
+	 *
+	 * @since 3.5.1
+	 * @param string $action_slug
+	 *
+	 * @return int 0 if no user is set.
+	 */
+	public function get_endpoint_run_as_user_id( $action_slug ) {
+		$settings = get_option( self::OPTION_ACTION_SETTINGS, array() );
+
+		if( is_array( $settings ) && isset( $settings[ $action_slug ][ self::RUN_AS_USER_SETTING ] ) ){
+			return absint( $settings[ $action_slug ][ self::RUN_AS_USER_SETTING ] );
+		}
+
+		return 0;
 	}
 
 	/**
