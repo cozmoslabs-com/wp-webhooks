@@ -5,7 +5,9 @@
  *
  * Bridges WP Webhooks actions into the WordPress Abilities API.
  *
- * @since 6.4.0
+ * Requires WordPress 6.9.0 or newer (Abilities API).
+ *
+ * @since 3.5.0
  */
 class WP_Webhooks_Pro_Abilities {
 

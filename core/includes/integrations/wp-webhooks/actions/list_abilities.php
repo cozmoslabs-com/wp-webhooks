@@ -4,7 +4,9 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_list_abilitie
 	/**
 	 * Load the list_abilities action
 	 *
-	 * @since 6.9.0
+	 * Requires WordPress 6.9.0 or newer (Abilities API).
+	 *
+	 * @since 3.5.0
 	 * @author Ironikus <info@ironikus.com>
 	 */
 	class WP_Webhooks_Integrations_wp_webhooks_Actions_list_abilities {
