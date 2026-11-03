@@ -14,7 +14,7 @@ class WP_Webhooks_Pro_Abilities {
 	const OPTION_EXPOSED_ACTIONS = 'wpwhpro_abilities_exposed_actions';
 	const NAMESPACE_NAME         = 'wp-webhooks';
 	const CATEGORY_NAME          = 'wp-webhooks';
-	const SCHEMA_CACHE_VERSION   = '4';
+	const SCHEMA_CACHE_VERSION   = '5';
 	const CONSUMER_ACTIONS       = array(
 		'run_ability',
 		'list_abilities',
@@ -309,7 +309,9 @@ class WP_Webhooks_Pro_Abilities {
 
 		if( is_array( $cached ) ){
 			$this->ability_action_map[ $cached['name'] ] = $action['action'];
-			return $this->add_runtime_callbacks_to_ability( $cached, $action );
+			$ability = $this->add_runtime_callbacks_to_ability( $cached, $action );
+
+			return apply_filters( 'wpwhpro/abilities/map_action_to_ability', $ability, $action );
 		}
 
 		$ability_name = $this->get_ability_name_from_action( $action );
@@ -333,6 +335,7 @@ class WP_Webhooks_Pro_Abilities {
 					'action'       => $action['action'],
 					'readonly'     => $annotation['readonly'],
 					'destructive'  => $annotation['destructive'],
+					'management'   => ! empty( $annotation['management'] ),
 					'annotations'  => array(
 						'readonly'    => $annotation['readonly'],
 						'destructive' => $annotation['destructive'],
@@ -416,6 +419,20 @@ class WP_Webhooks_Pro_Abilities {
 		$return_args = WPWHPRO()->integrations->execute_actions( $return_data, $action_slug, '', '', $response_body );
 
 		return $this->normalize_action_return( $return_args );
+	}
+
+	/**
+	 * Whether an action runs through the Abilities API (REST, MCP or run_ability).
+	 *
+	 * Webhook URL calls carry the HTTP method of the request instead.
+	 *
+	 * @since 3.5.1
+	 * @param array $response_body
+	 *
+	 * @return bool
+	 */
+	public function is_ability_request( $response_body ) {
+		return is_array( $response_body ) && isset( $response_body['method'] ) && $response_body['method'] === 'ABILITY';
 	}
 
 	/**
@@ -711,11 +728,44 @@ class WP_Webhooks_Pro_Abilities {
 	/**
 	 * Classify an action for safety metadata.
 	 *
+	 * Annotations declared by the action in get_details() take precedence.
+	 * The slug heuristic is only used for actions that declare nothing.
+	 *
 	 * @param array $action
 	 *
 	 * @return array
 	 */
 	public function get_action_annotation( $action ) {
+		$declared = ( isset( $action['annotations'] ) && is_array( $action['annotations'] ) ) ? $action['annotations'] : array();
+
+		if( isset( $declared['readonly'] ) || isset( $declared['destructive'] ) ){
+			$readonly    = ! empty( $declared['readonly'] );
+			$destructive = ! empty( $declared['destructive'] );
+		} else {
+			$heuristic   = $this->get_heuristic_action_annotation( $action );
+			$readonly    = $heuristic['readonly'];
+			$destructive = $heuristic['destructive'];
+		}
+
+		if( $destructive ){
+			$readonly = false;
+		}
+
+		return apply_filters( 'wpwhpro/abilities/action_annotation', array(
+			'readonly'    => $readonly,
+			'destructive' => $destructive,
+			'management'  => ! empty( $declared['management'] ),
+		), $action );
+	}
+
+	/**
+	 * Guess the safety metadata of an action from its slug.
+	 *
+	 * @param array $action
+	 *
+	 * @return array
+	 */
+	private function get_heuristic_action_annotation( $action ) {
 		$action_slug = isset( $action['action'] ) ? $action['action'] : '';
 		$normalized  = strtolower( str_replace( '-', '_', $action_slug ) );
 		$readonly    = strpos( $normalized, 'get_' ) === 0;
@@ -741,14 +791,10 @@ class WP_Webhooks_Pro_Abilities {
 			}
 		}
 
-		if( $destructive ){
-			$readonly = false;
-		}
-
-		return apply_filters( 'wpwhpro/abilities/action_annotation', array(
+		return array(
 			'readonly'    => $readonly,
 			'destructive' => $destructive,
-		), $action );
+		);
 	}
 
 	/**
@@ -939,6 +985,7 @@ class WP_Webhooks_Pro_Abilities {
 			'parameters'  => isset( $action['parameter'] ) ? $action['parameter'] : array(),
 			'returns'     => isset( $action['returns'] ) ? $action['returns'] : array(),
 			'returns_code'=> isset( $action['returns_code'] ) ? $action['returns_code'] : array(),
+			'annotation'  => $this->get_action_annotation( $action ),
 		) ) );
 
 		return 'wpwhpro_ability_schema_' . $hash;
