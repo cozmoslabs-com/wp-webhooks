@@ -346,6 +346,10 @@ class WP_Webhooks_Pro_Webhook {
 				break;
 		}
 
+		//Saved with the URL, so e.g. an inactive URL is never active in between
+		if( isset( $args['status'] ) && ! empty( $args['status'] ) ){
+			$data['status'] = $args['status'];
+		}
 
 		return $this->set_hooks( $webhook, $type, $data, $group );
 

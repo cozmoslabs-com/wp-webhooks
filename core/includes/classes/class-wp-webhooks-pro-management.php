@@ -602,8 +602,7 @@ class WP_Webhooks_Pro_Management {
 			return $result;
 		}
 
-		$all_hooks = WPWHPRO()->webhook->get_hooks( $type );
-		$webhook   = ( $type === 'trigger' ) ? ( isset( $all_hooks[ $group ][ $url_name ] ) ? $all_hooks[ $group ][ $url_name ] : null ) : ( isset( $all_hooks[ $url_name ] ) ? $all_hooks[ $url_name ] : null );
+		$webhook = $this->get_webhook( $type, $group, $url_name );
 
 		if( empty( $webhook ) || ! is_array( $webhook ) ){
 			$result['error'] = $this->get_error_response( $action_slug, __( 'The webhook URL could not be found. Use wpwh_list_webhooks to see the available URLs.', 'wp-webhooks' ), $result['log_args'] );
@@ -618,6 +617,27 @@ class WP_Webhooks_Pro_Management {
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Return a saved webhook URL.
+	 *
+	 * Reads the full list: get_hooks() with a URL name does not check whether it exists.
+	 *
+	 * @param string $type     action or trigger
+	 * @param string $group    The trigger, empty for action URLs.
+	 * @param string $url_name
+	 *
+	 * @return array|null
+	 */
+	public function get_webhook( $type, $group, $url_name ) {
+		$hooks = WPWHPRO()->webhook->get_hooks( $type );
+
+		if( $type === 'trigger' ){
+			return isset( $hooks[ $group ][ $url_name ] ) ? $hooks[ $group ][ $url_name ] : null;
+		}
+
+		return isset( $hooks[ $url_name ] ) ? $hooks[ $url_name ] : null;
 	}
 
 	/**
