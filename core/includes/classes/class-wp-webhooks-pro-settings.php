@@ -313,6 +313,19 @@ class WP_Webhooks_Pro_Settings{
 			),
 
 			/**
+			 * Allow AI agents to configure the plugin through management abilities
+			 */
+			'wpwhpro_allow_management_abilities' => array(
+				'id'          => 'wpwhpro_allow_management_abilities',
+				'type'        => 'checkbox',
+				'label'       => WPWHPRO()->helpers->translate('Allow management abilities', 'wpwhpro-fields-reset'),
+				'placeholder' => '',
+				'required'    => false,
+				'dangerzone'  => true,
+				'description' => sprintf( WPWHPRO()->helpers->translate('Allow AI agents to configure %s through WordPress Abilities: inspect actions, triggers and webhook URLs, and create drafts of webhook URLs and authentication templates. Everything an agent creates stays inactive until a person reviews and activates it. Each management ability still has to be exposed individually within "Receive Data". Only activate this setting if you trust the AI clients connected to this site.', 'wpwhpro-fields-reset-tip'), WPWH_NAME )
+			),
+
+			/**
 			 * Reset WP Webbhooks Pro
 			 */
 			'wpwhpro_reset_data' => array(
