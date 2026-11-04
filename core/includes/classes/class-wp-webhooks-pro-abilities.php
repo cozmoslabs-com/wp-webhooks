@@ -460,10 +460,28 @@ class WP_Webhooks_Pro_Abilities {
 	}
 
 	/**
-	 * Return the user ID chosen in the "Execute as user" setting of an action.
+	 * Return the settings saved for an action within "Ability action settings".
 	 *
-	 * Webhook URLs are not bound to an action, so the setting is stored per action
-	 * and applies to every webhook URL that calls it.
+	 * Webhook URLs are not bound to an action, so the settings are stored per action
+	 * and apply to every webhook URL that calls it.
+	 *
+	 * @since 3.5.1
+	 * @param string $action_slug
+	 *
+	 * @return array
+	 */
+	public function get_action_settings( $action_slug ) {
+		$settings = get_option( self::OPTION_ACTION_SETTINGS, array() );
+
+		if( ! is_array( $settings ) || ! isset( $settings[ $action_slug ] ) || ! is_array( $settings[ $action_slug ] ) ){
+			return array();
+		}
+
+		return $settings[ $action_slug ];
+	}
+
+	/**
+	 * Return the user ID chosen in the "Execute as user" setting of an action.
 	 *
 	 * @since 3.5.1
 	 * @param string $action_slug
@@ -471,13 +489,157 @@ class WP_Webhooks_Pro_Abilities {
 	 * @return int 0 if no user is set.
 	 */
 	public function get_endpoint_run_as_user_id( $action_slug ) {
-		$settings = get_option( self::OPTION_ACTION_SETTINGS, array() );
+		$settings = $this->get_action_settings( $action_slug );
 
-		if( is_array( $settings ) && isset( $settings[ $action_slug ][ self::RUN_AS_USER_SETTING ] ) ){
-			return absint( $settings[ $action_slug ][ self::RUN_AS_USER_SETTING ] );
+		if( isset( $settings[ self::RUN_AS_USER_SETTING ] ) ){
+			return absint( $settings[ self::RUN_AS_USER_SETTING ] );
 		}
 
 		return 0;
+	}
+
+	/**
+	 * Switch the current user to the "Execute as user" of an ability consumer action.
+	 *
+	 * Falls back to the anonymous user (0) if no valid user is set.
+	 *
+	 * @since 3.5.1
+	 * @param string $action_slug
+	 * @param array  $response_body
+	 *
+	 * @return void
+	 */
+	public function maybe_set_run_as_user( $action_slug, $response_body ) {
+		$user_id = absint( apply_filters( 'wpwhpro/abilities/run_as_user_id', $this->get_endpoint_run_as_user_id( $action_slug ), $action_slug, $response_body ) );
+
+		if( ! empty( $user_id ) && get_user_by( 'id', $user_id ) ){
+			wp_set_current_user( $user_id );
+		} else {
+			wp_set_current_user( 0 );
+		}
+	}
+
+	/**
+	 * Return a request argument of an ability consumer action.
+	 *
+	 * Falls back to $_REQUEST, so the arguments can also be sent as query parameters.
+	 *
+	 * @since 3.5.1
+	 * @param array  $response_body
+	 * @param string $key
+	 *
+	 * @return mixed False if the argument is not set.
+	 */
+	public function get_request_value( $response_body, $key ) {
+		$content = isset( $response_body['content'] ) ? $response_body['content'] : array();
+		$value   = WPWHPRO()->helpers->validate_request_value( $content, $key );
+
+		if( $value === false && isset( $_REQUEST[ $key ] ) ){
+			$value = wp_unslash( $_REQUEST[ $key ] );
+		}
+
+		return $value;
+	}
+
+	/**
+	 * Sanitize an ability name coming from a request, e.g. wp-webhooks/wordpress-create-post.
+	 *
+	 * @since 3.5.1
+	 * @param string $ability_name
+	 *
+	 * @return string
+	 */
+	public function sanitize_ability_name( $ability_name ) {
+		return preg_replace( '/[^a-z0-9\\-\\/]/', '', strtolower( trim( (string) $ability_name ) ) );
+	}
+
+	/**
+	 * Check an ability name against the run_ability allowlist and blacklist filters.
+	 *
+	 * @since 3.5.1
+	 * @param string $ability_name
+	 * @param array  $response_body
+	 *
+	 * @return bool
+	 */
+	public function is_ability_allowed_for_endpoint( $ability_name, $response_body ) {
+		$allowlist = apply_filters( 'wpwhpro/abilities/run_ability_allowlist', array(), $response_body );
+		$blacklist = apply_filters( 'wpwhpro/abilities/run_ability_blacklist', array(), $response_body );
+
+		$allowlist = is_array( $allowlist ) ? array_map( array( $this, 'sanitize_ability_name' ), $allowlist ) : array();
+		$blacklist = is_array( $blacklist ) ? array_map( array( $this, 'sanitize_ability_name' ), $blacklist ) : array();
+
+		if( in_array( $ability_name, $blacklist, true ) ){
+			return false;
+		}
+
+		if( ! empty( $allowlist ) && ! in_array( $ability_name, $allowlist, true ) ){
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Check whether the current user may execute a registered ability.
+	 *
+	 * @since 3.5.1
+	 * @param WP_Ability $ability
+	 * @param mixed      $input               The input the ability will run with, or null when only discovering it.
+	 * @param bool       $require_valid_input True to deny on invalid input (execution), false to check with no input (discovery).
+	 *
+	 * @return bool
+	 */
+	public function current_user_can_execute_ability( $ability, $input = null, $require_valid_input = false ) {
+		if( method_exists( $ability, 'normalize_input' ) ){
+			$input = $ability->normalize_input( $input );
+		}
+
+		if( method_exists( $ability, 'validate_input' ) ){
+			$is_valid = $ability->validate_input( $input );
+			if( is_wp_error( $is_valid ) ){
+				if( $require_valid_input ){
+					return false;
+				}
+
+				$input = null;
+			}
+		}
+
+		$result = method_exists( $ability, 'check_permissions' ) ? $ability->check_permissions( $input ) : false;
+
+		return $result === true;
+	}
+
+	/**
+	 * Turn a registered ability into an array for webhook responses.
+	 *
+	 * @since 3.5.1
+	 * @param WP_Ability $ability
+	 * @param bool       $include_schemas
+	 *
+	 * @return array
+	 */
+	public function serialize_ability( $ability, $include_schemas = false ) {
+		$meta = method_exists( $ability, 'get_meta' ) ? $ability->get_meta() : array();
+		$annotations = isset( $meta['annotations'] ) && is_array( $meta['annotations'] ) ? $meta['annotations'] : array();
+
+		$output = array(
+			'name'        => method_exists( $ability, 'get_name' ) ? $ability->get_name() : '',
+			'label'       => method_exists( $ability, 'get_label' ) ? $ability->get_label() : '',
+			'description' => method_exists( $ability, 'get_description' ) ? $ability->get_description() : '',
+			'category'    => method_exists( $ability, 'get_category' ) ? $ability->get_category() : '',
+			'annotations' => $annotations,
+			'permission'  => true,
+			'meta'        => $meta,
+		);
+
+		if( $include_schemas ){
+			$output['input_schema'] = method_exists( $ability, 'get_input_schema' ) ? $ability->get_input_schema() : array();
+			$output['output_schema'] = method_exists( $ability, 'get_output_schema' ) ? $ability->get_output_schema() : array();
+		}
+
+		return $output;
 	}
 
 	/**
