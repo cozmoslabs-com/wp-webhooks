@@ -98,6 +98,9 @@ foreach( get_users( array( 'fields' => array( 'ID', 'user_login', 'user_email' )
     $ability_consumer_user_choices[ (string) $ability_user->ID ] = $ability_user_label;
 }
 
+//IDs of the users that can run management actions, one query per capability instead of a check per user
+$management_user_ids = array();
+
 foreach( $actions as $identkey => $webhook_action ){
     $group = 'ungrouped';
 
@@ -390,6 +393,10 @@ if ( empty( $active_trigger ) ) {
 
                         $is_management_action = WPWHPRO()->management->is_management_action( $action );
                         $management_capability = $is_management_action ? WPWHPRO()->management->get_capability( $action['action'] ) : '';
+                        if( $is_management_action && ! isset( $management_user_ids[ $management_capability ] ) ){
+                            //WordPress < 5.9 ignores the capability argument and returns every user, as the list did before
+                            $management_user_ids[ $management_capability ] = array_map( 'strval', get_users( array( 'capability' => $management_capability, 'fields' => 'ID' ) ) );
+                        }
                         $show_management_gate_notice = function_exists( 'wp_register_ability' ) && $is_management_action && ! WPWHPRO()->management->is_enabled();
                         $show_ability_consumer_settings = in_array( $action['action'], $ability_consumer_actions, true ) || $is_management_action;
                         $ability_consumer_action_settings = isset( $ability_consumer_settings[ $action['action'] ] ) && is_array( $ability_consumer_settings[ $action['action'] ] ) ? $ability_consumer_settings[ $action['action'] ] : array();
@@ -733,13 +740,15 @@ if ( empty( $active_trigger ) ) {
                                                                     <?php foreach( $ability_consumer_user_choices as $ability_user_id => $ability_user_label ) :
                                                                         if( $is_management_action && (string) $ability_user_id === '0' ){
                                                                             $ability_user_label = __( 'No user (calls are refused)', 'wp-webhooks' );
-                                                                        } elseif( $is_management_action && ! user_can( (int) $ability_user_id, $management_capability ) ){
+                                                                        } elseif( $is_management_action && ! in_array( (string) $ability_user_id, $management_user_ids[ $management_capability ], true ) ){
                                                                             //Only users that can run management actions are offered, a saved one that lost the capability stays visible
                                                                             if( (string) $ability_consumer_run_as_user !== (string) $ability_user_id ){
                                                                                 continue;
                                                                             }
 
-                                                                            $ability_user_label .= ' ' . __( '(not allowed)', 'wp-webhooks' );
+                                                                            if( ! user_can( (int) $ability_user_id, $management_capability ) ){
+                                                                                $ability_user_label .= ' ' . __( '(not allowed)', 'wp-webhooks' );
+                                                                            }
                                                                         }
                                                                     ?>
                                                                         <option value="<?php echo esc_attr( $ability_user_id ); ?>" <?php selected( (string) $ability_consumer_run_as_user, (string) $ability_user_id ); ?>><?php echo esc_html( $ability_user_label ); ?></option>
