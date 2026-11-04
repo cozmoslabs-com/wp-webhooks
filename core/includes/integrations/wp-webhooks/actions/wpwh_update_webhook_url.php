@@ -31,7 +31,7 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_wpwh_update_w
 					'short_description' => __( 'The name of the webhook URL, as returned by wpwh_list_webhooks.', 'wp-webhooks' ),
 				),
 				'webhook_url' => array(
-					'short_description' => __( 'Trigger URLs only: optionally set a new http or https URL the trigger sends its data to.', 'wp-webhooks' ),
+					'short_description' => __( 'Trigger URLs only: optionally set a new public http or https URL the trigger sends its data to. Internal addresses such as localhost or private networks are refused.', 'wp-webhooks' ),
 				),
 				'settings' => array(
 					'type'              => 'object',
@@ -125,7 +125,7 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_wpwh_update_w
 				$args['webhook_url'] = $management->sanitize_target_url( $webhook_url );
 
 				if( empty( $args['webhook_url'] ) ){
-					return $management->get_error_response( 'wpwh_update_webhook_url', __( 'Please set the webhook_url argument to a valid http or https URL.', 'wp-webhooks' ), $log_args );
+					return $management->get_error_response( 'wpwh_update_webhook_url', __( 'Please set the webhook_url argument to a public http or https URL. Internal addresses (e.g. localhost, private networks or 169.254.169.254), hosts that can not be resolved and ports other than 80, 443 and 8080 are refused.', 'wp-webhooks' ), $log_args );
 				}
 			}
 

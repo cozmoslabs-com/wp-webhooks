@@ -14,7 +14,7 @@ class WP_Webhooks_Pro_Abilities {
 	const OPTION_EXPOSED_ACTIONS = 'wpwhpro_abilities_exposed_actions';
 	const NAMESPACE_NAME         = 'wp-webhooks';
 	const CATEGORY_NAME          = 'wp-webhooks';
-	const SCHEMA_CACHE_VERSION   = '5';
+	const SCHEMA_CACHE_VERSION   = '6';
 	const RUN_AS_USER_SETTING    = 'wpwhpro_abilities_run_as_user';
 	const OPTION_ACTION_SETTINGS = 'wpwhpro_abilities_consumer_action_settings';
 	const CONSUMER_ACTIONS       = array(
@@ -446,20 +446,6 @@ class WP_Webhooks_Pro_Abilities {
 	}
 
 	/**
-	 * Whether an action runs through the Abilities API (REST, MCP or run_ability).
-	 *
-	 * Webhook URL calls carry the HTTP method of the request instead.
-	 *
-	 * @since 3.5.1
-	 * @param array $response_body
-	 *
-	 * @return bool
-	 */
-	public function is_ability_request( $response_body ) {
-		return is_array( $response_body ) && isset( $response_body['method'] ) && $response_body['method'] === 'ABILITY';
-	}
-
-	/**
 	 * Return the settings saved for an action within "Ability action settings".
 	 *
 	 * Webhook URLs are not bound to an action, so the settings are stored per action
@@ -758,6 +744,26 @@ class WP_Webhooks_Pro_Abilities {
 							$property['enum'][] = (string) $choice_key;
 						}
 					}
+				}
+
+				//A list, or as before a single value or a JSON / comma separated string. Lists reach the action as a JSON string.
+				if( ! empty( $field['multiple'] ) ){
+					$item = $property;
+
+					//Choices that come from a query (e.g. post IDs) are often numbers
+					if( ! isset( $item['enum'] ) ){
+						$item['type'] = array( 'string', 'integer' );
+					}
+
+					$property = array(
+						'anyOf' => array(
+							$item,
+							array(
+								'type'  => 'array',
+								'items' => $item,
+							),
+						),
+					);
 				}
 				break;
 			case 'array':

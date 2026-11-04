@@ -530,8 +530,11 @@ class WP_Webhooks_Pro_Management {
 	/**
 	 * Validate the URL a trigger sends its data to.
 	 *
-	 * Only http and https URLs with a host are accepted. Local targets stay
-	 * allowed, as in the Send Data tab (e.g. a self-hosted automation tool).
+	 * Only http and https URLs WordPress considers safe are accepted: internal
+	 * targets (localhost, private networks, cloud metadata such as
+	 * 169.254.169.254), hosts that can not be resolved and ports other than
+	 * 80, 443 and 8080 are refused, so an agent can not draft a URL that
+	 * reaches into the server's network.
 	 *
 	 * @param string $url
 	 *
@@ -540,13 +543,49 @@ class WP_Webhooks_Pro_Management {
 	public function sanitize_target_url( $url ) {
 		$url    = trim( (string) $url );
 		$scheme = wp_parse_url( $url, PHP_URL_SCHEME );
-		$host   = wp_parse_url( $url, PHP_URL_HOST );
 
-		if( ! in_array( strtolower( (string) $scheme ), array( 'http', 'https' ), true ) || empty( $host ) ){
+		//Also keeps out the internal "wpwhflow" value sanitize_trigger_webhook_url() accepts
+		if( ! in_array( strtolower( (string) $scheme ), array( 'http', 'https' ), true ) ){
 			return '';
 		}
 
-		return esc_url_raw( $url, array( 'http', 'https' ) );
+		//Same check as the Send Data tab, it runs wp_http_validate_url()
+		$url = WPWHPRO()->webhook->sanitize_trigger_webhook_url( $url );
+
+		if( $url === '' || $this->is_internal_target_url( $url ) ){
+			return '';
+		}
+
+		return $url;
+	}
+
+	/**
+	 * Whether a URL points to a private or reserved address.
+	 *
+	 * wp_http_validate_url() only refuses link-local and cloud metadata
+	 * addresses since later WordPress versions, so this covers the older ones.
+	 * Same exceptions as there: the site's own host and the hosts allowed
+	 * through the http_request_host_is_external filter.
+	 *
+	 * @param string $url A URL that passed wp_http_validate_url().
+	 *
+	 * @return bool
+	 */
+	private function is_internal_target_url( $url ) {
+		$host      = trim( (string) wp_parse_url( $url, PHP_URL_HOST ), '.' );
+		$home_host = wp_parse_url( get_option( 'home' ), PHP_URL_HOST );
+
+		if( $home_host && strtolower( $home_host ) === strtolower( $host ) ){
+			return false;
+		}
+
+		$ip = filter_var( $host, FILTER_VALIDATE_IP ) ? $host : gethostbyname( $host );
+
+		if( filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) ){
+			return false;
+		}
+
+		return ! apply_filters( 'http_request_host_is_external', false, $host, $url );
 	}
 
 	/**

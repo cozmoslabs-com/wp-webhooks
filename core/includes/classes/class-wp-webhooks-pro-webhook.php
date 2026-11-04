@@ -744,16 +744,6 @@ class WP_Webhooks_Pro_Webhook {
 			'success' => false
 		);
 
-		//Validate against inactive action webhooks
-		if( isset( $webhooks[ $response_ident_value ] ) && isset( $webhooks[ $response_ident_value ]['status'] ) ){
-			if( $webhooks[ $response_ident_value ]['status'] === 'inactive' ){
-				status_header( 403 );
-				$return['msg'] = sprintf( WPWHPRO()->helpers->translate( 'Your current %s webhook is deactivated. Please activate it first.', 'webhooks-deactivated-webhook' ), WPWH_NAME );
-				WPWHPRO()->webhook->echo_response_data( $return );
-				exit;
-			}
-		}
-		
 		$response_body = WPWHPRO()->helpers->get_response_body();
 
 		// set the output to be JSON. (Default)
@@ -771,6 +761,14 @@ class WP_Webhooks_Pro_Webhook {
 		} else {
 			status_header( 403 );
 			$return['msg'] = sprintf( WPWHPRO()->helpers->translate( 'The given %s API Key is missing, please add it first.', 'webhooks-invalid-license-missing' ), WPWH_NAME );
+			WPWHPRO()->webhook->echo_response_data( $return );
+			exit;
+		}
+
+		//Validate against inactive action webhooks, only after the API key so the status is not revealed without it
+		if( isset( $webhooks[ $response_ident_value ]['status'] ) && $webhooks[ $response_ident_value ]['status'] === 'inactive' ){
+			status_header( 403 );
+			$return['msg'] = sprintf( WPWHPRO()->helpers->translate( 'Your current %s webhook is deactivated. Please activate it first.', 'webhooks-deactivated-webhook' ), WPWH_NAME );
 			WPWHPRO()->webhook->echo_response_data( $return );
 			exit;
 		}
