@@ -389,6 +389,7 @@ if ( empty( $active_trigger ) ) {
 						}
 
                         $is_management_action = WPWHPRO()->management->is_management_action( $action );
+                        $management_capability = $is_management_action ? WPWHPRO()->management->get_capability( $action['action'] ) : '';
                         $show_management_gate_notice = function_exists( 'wp_register_ability' ) && $is_management_action && ! WPWHPRO()->management->is_enabled();
                         $show_ability_consumer_settings = in_array( $action['action'], $ability_consumer_actions, true ) || $is_management_action;
                         $ability_consumer_action_settings = isset( $ability_consumer_settings[ $action['action'] ] ) && is_array( $ability_consumer_settings[ $action['action'] ] ) ? $ability_consumer_settings[ $action['action'] ] : array();
@@ -732,6 +733,13 @@ if ( empty( $active_trigger ) ) {
                                                                     <?php foreach( $ability_consumer_user_choices as $ability_user_id => $ability_user_label ) :
                                                                         if( $is_management_action && (string) $ability_user_id === '0' ){
                                                                             $ability_user_label = __( 'No user (calls are refused)', 'wp-webhooks' );
+                                                                        } elseif( $is_management_action && ! user_can( (int) $ability_user_id, $management_capability ) ){
+                                                                            //Only users that can run management actions are offered, a saved one that lost the capability stays visible
+                                                                            if( (string) $ability_consumer_run_as_user !== (string) $ability_user_id ){
+                                                                                continue;
+                                                                            }
+
+                                                                            $ability_user_label .= ' ' . __( '(not allowed)', 'wp-webhooks' );
                                                                         }
                                                                     ?>
                                                                         <option value="<?php echo esc_attr( $ability_user_id ); ?>" <?php selected( (string) $ability_consumer_run_as_user, (string) $ability_user_id ); ?>><?php echo esc_html( $ability_user_label ); ?></option>
@@ -745,7 +753,7 @@ if ( empty( $active_trigger ) ) {
                                                             </td>
                                                             <td>
                                                                 <?php if( $is_management_action ) : ?>
-                                                                    <?php echo esc_html__( 'Required for calls through action URLs. Choose the WordPress user this management action runs for. The user needs the WP Webhooks admin capability. Every active action URL can call this action as this user, and calls without a user are refused.', 'wp-webhooks' ); ?>
+                                                                    <?php echo esc_html( sprintf( __( 'Required for calls through action URLs. Choose the WordPress user this management action runs for. Only administrators can run management actions (users with the %s capability), so only they are listed. Every active action URL can call this action as this user, and calls without a user are refused.', 'wp-webhooks' ), $management_capability ) ); ?>
                                                                 <?php elseif( $action['action'] === 'list_abilities' ) : ?>
                                                                     <?php echo esc_html__( 'Choose the WordPress user used for ability discovery permission checks. Only abilities this user can execute are listed.', 'wp-webhooks' ); ?>
                                                                 <?php elseif( $action['action'] === 'describe_ability' ) : ?>
