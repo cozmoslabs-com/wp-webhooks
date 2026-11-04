@@ -65,7 +65,7 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_wpwh_list_tri
 				'returns'           => $returns,
 				'returns_code'      => $returns_code,
 				'short_description' => __( 'List the events this site can send to other services, optionally filtered by integration or text.', 'wp-webhooks' ),
-				'description'       => array(),
+				'description'       => WPWHPRO()->management->get_action_description(),
 				'integration'       => 'wp-webhooks',
 				'premium'           => false,
 				'annotations'       => array(

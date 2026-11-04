@@ -83,6 +83,15 @@ class WP_Webhooks_Pro_Management {
 	}
 
 	/**
+	 * Description of the management actions for the Receive Data tab, which expects a string.
+	 *
+	 * @return string
+	 */
+	public function get_action_description() {
+		return __( 'This is a management action: it lets AI agents inspect or draft the WP Webhooks configuration. It only works while "Allow management abilities" is active within the settings, and the user it runs for needs the WP Webhooks admin capability. Anything it creates stays inactive until a person reviews and activates it. To call it through an action URL, choose a user within "Ability action settings" below.', 'wp-webhooks' );
+	}
+
+	/**
 	 * Run the checks every management action needs before doing anything.
 	 *
 	 * @param string $action_slug

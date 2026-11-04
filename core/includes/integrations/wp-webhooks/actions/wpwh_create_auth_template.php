@@ -63,7 +63,7 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_wpwh_create_a
 				'returns'           => $returns,
 				'returns_code'      => $returns_code,
 				'short_description' => __( 'Create an authentication template without credentials. A human fills in the credentials within the Authentication tab, then the template ID can be set on a webhook URL with wpwh_update_webhook_url. Action URLs accept only api_key and basic_auth templates.', 'wp-webhooks' ),
-				'description'       => array(),
+				'description'       => WPWHPRO()->management->get_action_description(),
 				'integration'       => 'wp-webhooks',
 				'premium'           => false,
 				'annotations'       => array(

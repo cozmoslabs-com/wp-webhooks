@@ -82,7 +82,7 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_wpwh_list_web
 				'returns'           => $returns,
 				'returns_code'      => $returns_code,
 				'short_description' => __( 'List the action and trigger webhook URLs configured on this site. API keys, secrets and target URLs are never returned.', 'wp-webhooks' ),
-				'description'       => array(),
+				'description'       => WPWHPRO()->management->get_action_description(),
 				'integration'       => 'wp-webhooks',
 				'premium'           => false,
 				'annotations'       => array(

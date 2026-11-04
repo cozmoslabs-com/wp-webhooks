@@ -64,7 +64,7 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_wpwh_create_w
 				'returns'           => $returns,
 				'returns_code'      => $returns_code,
 				'short_description' => __( 'Create an action URL or a webhook URL for a trigger. The URL is always created as inactive, so it only works once a human activates it.', 'wp-webhooks' ),
-				'description'       => array(),
+				'description'       => WPWHPRO()->management->get_action_description(),
 				'integration'       => 'wp-webhooks',
 				'premium'           => false,
 				'annotations'       => array(

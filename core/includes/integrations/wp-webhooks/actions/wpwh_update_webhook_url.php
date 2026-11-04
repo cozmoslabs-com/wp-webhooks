@@ -72,7 +72,7 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_wpwh_update_w
 				'returns'           => $returns,
 				'returns_code'      => $returns_code,
 				'short_description' => __( 'Change the target URL or the settings of an inactive webhook URL. Active URLs are refused, a human needs to deactivate them first.', 'wp-webhooks' ),
-				'description'       => array(),
+				'description'       => WPWHPRO()->management->get_action_description(),
 				'integration'       => 'wp-webhooks',
 				'premium'           => false,
 				'annotations'       => array(
