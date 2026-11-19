@@ -10,7 +10,7 @@ Stable Tag: 3.5.1
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
-Automate everything & connect your website, plugins and services together with no-code automations. Browse 100+ integrations...
+All-in-one automation plugin: Automate everything & connect your website, plugins and services together with no-code automations. 100+ integrations…
 
 == Description ==
 Put your website on autopilot by automating manual tasks to leverage your time and resources for what's really important to your project or business.
