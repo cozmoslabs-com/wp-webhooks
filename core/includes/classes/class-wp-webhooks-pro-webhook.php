@@ -351,6 +351,11 @@ class WP_Webhooks_Pro_Webhook {
 			$data['status'] = $args['status'];
 		}
 
+		//Marks the URLs drafted by the management actions, see WP_Webhooks_Pro_Management::is_agent_draft()
+		if( isset( $args['created_by'] ) && ! empty( $args['created_by'] ) ){
+			$data['created_by'] = sanitize_title( $args['created_by'] );
+		}
+
 		return $this->set_hooks( $webhook, $type, $data, $group );
 
 	}

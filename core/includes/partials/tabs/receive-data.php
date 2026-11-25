@@ -398,6 +398,8 @@ if ( empty( $active_trigger ) ) {
                             $management_user_ids[ $management_capability ] = array_map( 'strval', get_users( array( 'capability' => $management_capability, 'fields' => 'ID' ) ) );
                         }
                         $show_management_gate_notice = function_exists( 'wp_register_ability' ) && $is_management_action && ! WPWHPRO()->management->is_enabled();
+                        //An exposure made while the gate was on can still be removed, otherwise it would come back once the gate is turned on again
+                        $gate_allows_removal = $show_management_gate_notice && isset( WPWHPRO()->abilities ) && WPWHPRO()->abilities->is_action_exposed( $action['action'] );
                         $show_ability_consumer_settings = in_array( $action['action'], $ability_consumer_actions, true ) || $is_management_action;
                         $ability_consumer_action_settings = isset( $ability_consumer_settings[ $action['action'] ] ) && is_array( $ability_consumer_settings[ $action['action'] ] ) ? $ability_consumer_settings[ $action['action'] ] : array();
                         $ability_consumer_run_as_user = isset( $ability_consumer_action_settings['wpwhpro_abilities_run_as_user'] ) ? absint( $ability_consumer_action_settings['wpwhpro_abilities_run_as_user'] ) : 0;
@@ -451,6 +453,20 @@ if ( empty( $active_trigger ) ) {
 										<?php if( $show_management_gate_notice ) : ?>
 											<div class="d-flex align-items-center mt-2">
 												<span class="wpwh-ability-pill wpwh-text-small mr-3 is-management"><?php echo esc_html__( 'Management', 'wp-webhooks' ); ?></span>
+												<?php if( $gate_allows_removal ) : ?>
+												<div class="wpwh-toggle wpwh-toggle--on-off" data-tippy="" data-tippy-content="<?php echo esc_attr__( 'Management abilities are disabled, so this exposure has no effect. You can still remove it.', 'wp-webhooks' ); ?>">
+													<input
+														type="checkbox"
+														id="wpwh-ability-toggle-header-<?php echo esc_attr( $action['action'] ); ?>"
+														class="wpwh-toggle__input"
+														data-wpwh-event="toggle-ability"
+														data-wpwh-event-type="receive"
+														data-wpwh-action-slug="<?php echo esc_attr( $action['action'] ); ?>"
+														<?php //Exposing it again is refused while the gate is off, so no confirmation is asked first ?>
+														data-wpwh-ability-readonly="yes"
+														checked="checked"
+													>
+												<?php else : ?>
 												<div class="wpwh-toggle wpwh-toggle--on-off" data-tippy="" data-tippy-content="<?php echo esc_attr__( 'Management abilities are disabled. Activate "Allow management abilities" within the settings first.', 'wp-webhooks' ); ?>">
 													<input
 														type="checkbox"
@@ -458,6 +474,7 @@ if ( empty( $active_trigger ) ) {
 														class="wpwh-toggle__input"
 														disabled="disabled"
 													>
+												<?php endif; ?>
 													<label class="wpwh-toggle__btn" for="wpwh-ability-toggle-header-<?php echo esc_attr( $action['action'] ); ?>"></label>
 												</div>
 											</div>

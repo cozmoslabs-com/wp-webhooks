@@ -10,18 +10,30 @@
  */
 class WP_Webhooks_Pro_Management {
 
-	const OPTION_ENABLED  = 'wpwhpro_allow_management_abilities';
-	const REDACTED_VALUE  = '[redacted]';
-	const MAX_TEXT_LENGTH = 500;
+	const OPTION_ENABLED = 'wpwhpro_allow_management_abilities';
+	const REDACTED_VALUE = '[redacted]';
+
+	/**
+	 * Key and value that mark the webhook URLs drafted by the management actions.
+	 *
+	 * Agents may only change or delete what carries it, see is_agent_draft().
+	 */
+	const DRAFT_KEY   = 'created_by';
+	const DRAFT_VALUE = 'management';
 
 	/**
 	 * Webhook URL settings agents may never change: who an endpoint runs as,
-	 * secrets, and the protections of outgoing requests.
+	 * secrets, credentials, and the protections of outgoing requests.
+	 *
+	 * The authentication templates hold credentials a human filled in, so an agent
+	 * choosing one could send them to a URL it controls.
 	 */
 	const PROTECTED_SETTINGS = array(
 		'wpwhpro_abilities_run_as_user',
 		'wpwhpro_abilities_allow_destructive',
 		'wpwhpro_action_access_token',
+		'wpwhpro_action_authentication',
+		'wpwhpro_trigger_authentication',
 		'wpwhpro_trigger_allow_unsafe_urls',
 		'wpwhpro_trigger_allow_unverified_ssl',
 		'wpwhpro_trigger_payload_policy_mode',
@@ -33,11 +45,6 @@ class WP_Webhooks_Pro_Management {
 	 * Setting field types agents can set through wpwh_update_webhook_url.
 	 */
 	const EDITABLE_SETTING_TYPES = array( 'checkbox', 'select', 'radio', 'text', 'textarea' );
-
-	/**
-	 * Authentication types the Receive Data tab offers for action URLs.
-	 */
-	const ACTION_AUTH_TYPES = array( 'api_key', 'basic_auth' );
 
 	/**
 	 * Key segments that mark a value as sensitive in endpoint configurations.
@@ -80,6 +87,23 @@ class WP_Webhooks_Pro_Management {
 	 */
 	public function is_management_action( $action ) {
 		return is_array( $action ) && ! empty( $action['annotations']['management'] );
+	}
+
+	/**
+	 * Whether a webhook URL was drafted by the management actions.
+	 *
+	 * Only these drafts may be changed or deleted by agents. A URL a human
+	 * created, or paused, never carries the marker. The marker goes away once a
+	 * human activates the URL (WP_Webhooks_Pro_Run::ironikus_change_status_webhook_action()).
+	 *
+	 * @param array $data The stored webhook URL data.
+	 *
+	 * @return bool
+	 */
+	public function is_agent_draft( $data ) {
+		$data = (array) $data;
+
+		return isset( $data[ self::DRAFT_KEY ] ) && $data[ self::DRAFT_KEY ] === self::DRAFT_VALUE;
 	}
 
 	/**
@@ -215,40 +239,12 @@ class WP_Webhooks_Pro_Management {
 			WPWH_NAME,
 			$action_slug,
 			! empty( $current_webhook ) ? 'a webhook URL' : 'the Abilities API',
-			WPWHPRO()->helpers->get_current_ip(),
+			//Not helpers->get_current_ip(), which trusts headers like X-Forwarded-For that any caller can set
+			isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '',
 			wp_json_encode( $management_data )
 		) );
 
 		do_action( 'wpwhpro/management/log_call', $action_slug, $management_data );
-	}
-
-	/**
-	 * Prepare a free text, e.g. an error message, for an agent.
-	 *
-	 * Strips tags, redacts sensitive query arguments such as wpwhpro_api_key=...
-	 * and truncates the text.
-	 *
-	 * @param mixed $text
-	 * @param int   $max_length
-	 *
-	 * @return string
-	 */
-	public function get_safe_text( $text, $max_length = self::MAX_TEXT_LENGTH ) {
-		if( ! is_scalar( $text ) ){
-			return '';
-		}
-
-		$text = wp_strip_all_tags( (string) $text );
-
-		$text = preg_replace_callback( '/([A-Za-z0-9_\-\[\]]+)=([^&\s"\'<>]+)/', function( $match ) {
-			return $this->is_sensitive_key( $match[1] ) ? $match[1] . '=' . self::REDACTED_VALUE : $match[0];
-		}, $text );
-
-		if( mb_strlen( $text ) > $max_length ){
-			$text = mb_substr( $text, 0, $max_length ) . '...';
-		}
-
-		return $text;
 	}
 
 	/**
@@ -592,9 +588,9 @@ class WP_Webhooks_Pro_Management {
 	 * Find the webhook URL an agent wants to change or delete.
 	 *
 	 * Reads type, group and url_name from the request and refuses reserved Flow
-	 * URL names and active URLs: agents only change inactive drafts, a live URL
-	 * needs a human to take it offline first. Action URLs have no group, they
-	 * can call every action.
+	 * URL names, active URLs and URLs a human created: agents only change the
+	 * inactive drafts they created, see is_agent_draft(). Action URLs have no
+	 * group, they can call every action.
 	 *
 	 * @param string $action_slug   The management action, for the log.
 	 * @param array  $response_body
@@ -662,6 +658,12 @@ class WP_Webhooks_Pro_Management {
 		//The runtime only blocks URLs whose status is "inactive", so a missing status means active (D2, D8)
 		if( ! isset( $result['webhook']['status'] ) || $result['webhook']['status'] !== 'inactive' ){
 			$result['error'] = $this->get_error_response( $action_slug, sprintf( __( 'This webhook URL is active, so it can not be changed or deleted by an ability. A human can deactivate it here first: %s', 'wp-webhooks' ), $result['admin_url'] ), $result['log_args'] );
+			return $result;
+		}
+
+		//An inactive URL can also be one a human paused, agents only change their own drafts
+		if( ! $this->is_agent_draft( $result['webhook'] ) ){
+			$result['error'] = $this->get_error_response( $action_slug, sprintf( __( 'This webhook URL was not created by an ability, so it can only be changed or deleted by a human: %s', 'wp-webhooks' ), $result['admin_url'] ), $result['log_args'] );
 		}
 
 		return $result;
@@ -735,7 +737,8 @@ class WP_Webhooks_Pro_Management {
 			//The runtime only blocks URLs whose status is "inactive", so a missing status means active
 			'status'              => ( isset( $webhook['status'] ) && $webhook['status'] === 'inactive' ) ? 'inactive' : 'active',
 			'date_created'        => isset( $webhook['date_created'] ) ? $webhook['date_created'] : '',
-			'has_credentials'     => ( $type === 'trigger' ) ? ! empty( $webhook['secret'] ) : ! empty( $webhook['api_key'] ),
+			//Trigger URLs carry credentials only through an authentication template, the free version stores no signing secret
+			'has_credentials'     => ( $type === 'trigger' ) ? ! empty( $webhook['settings']['wpwhpro_trigger_authentication'] ) : ! empty( $webhook['api_key'] ),
 			'target_host'         => $target_host,
 			'configured_settings' => $configured_settings,
 		);
@@ -744,8 +747,7 @@ class WP_Webhooks_Pro_Management {
 	/**
 	 * Return the full definitions of the settings a webhook URL of an action or trigger can have.
 	 *
-	 * Uses the same sources as the Receive Data and Send Data tabs, including the
-	 * authentication templates those tabs add as choices.
+	 * Uses the same sources as the Receive Data and Send Data tabs.
 	 *
 	 * @param string $type       action or trigger
 	 * @param array  $definition The trigger metadata. Action URLs are not bound to an action, so it is not used for them.
@@ -765,27 +767,11 @@ class WP_Webhooks_Pro_Management {
 			}
 
 			$settings = array_merge( $settings, (array) WPWHPRO()->settings->get_required_trigger_settings() );
-			$auth_setting = 'wpwhpro_trigger_authentication';
 		} else {
 			$settings = (array) WPWHPRO()->settings->get_required_action_settings();
-			$auth_setting = 'wpwhpro_action_authentication';
 		}
 
-		//The tabs fill the template choices when they render the settings
-		if( isset( $settings[ $auth_setting ]['choices'] ) && is_array( $settings[ $auth_setting ]['choices'] ) ){
-			$templates = WPWHPRO()->auth->get_auth_templates();
-
-			foreach( $templates as $template_key => $template ){
-				if( $type === 'action' && ( ! isset( $template->auth_type ) || ! in_array( $template->auth_type, self::ACTION_AUTH_TYPES, true ) ) ){
-					unset( $templates[ $template_key ] );
-				}
-			}
-
-			if( ! empty( $templates ) ){
-				$settings[ $auth_setting ]['choices'] = array_replace( $settings[ $auth_setting ]['choices'], WPWHPRO()->auth->flatten_authentication_data( $templates ) );
-			}
-		}
-
+		//The authentication template choices are not filled in: agents can not set a template (PROTECTED_SETTINGS)
 		return $settings;
 	}
 

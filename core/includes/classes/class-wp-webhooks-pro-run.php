@@ -368,15 +368,17 @@ class WP_Webhooks_Pro_Run{
 
 		if( ! empty( $webhook ) ){
 
-			if( ! empty( $webhook_group ) ){
-				$check = WPWHPRO()->webhook->update( $webhook, 'trigger', $webhook_group, array(
-					'status' => $new_status
-				) );
-			} else {
-				$check = WPWHPRO()->webhook->update( $webhook, 'action', '', array(
-					'status' => $new_status
-				) );
+			$type        = ! empty( $webhook_group ) ? 'trigger' : 'action';
+			$update_args = array(
+				'status' => $new_status
+			);
+
+			//Once a human activates it, a URL drafted by the management actions belongs to the human and agents can no longer change it
+			if( $new_status === 'active' && WPWHPRO()->management->is_agent_draft( WPWHPRO()->management->get_webhook( $type, $webhook_group, $webhook ) ) ){
+				$update_args[ WP_Webhooks_Pro_Management::DRAFT_KEY ] = '';
 			}
+
+			$check = WPWHPRO()->webhook->update( $webhook, $type, $webhook_group, $update_args );
 
 			if( $check ){
 				$response['success'] = true;

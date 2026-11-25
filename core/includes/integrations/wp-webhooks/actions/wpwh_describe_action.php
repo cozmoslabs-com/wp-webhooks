@@ -65,6 +65,7 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_wpwh_describe
 							'label'       => 'Add authentication template',
 							'type'        => 'select',
 							'description' => 'Set a custom authentication template.',
+							'editable'    => false,
 						),
 					),
 				),

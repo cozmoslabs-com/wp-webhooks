@@ -150,7 +150,8 @@ class WP_Webhooks_Pro_Abilities {
 			die();
 		}
 
-		if( ! $this->is_action_allowed_for_ability( $action ) ){
+		//Removing an exposure is always allowed, e.g. a management action while management abilities are disabled
+		if( $enabled && ! $this->is_action_allowed_for_ability( $action ) ){
 			$response['msg'] = $this->get_action_not_allowed_message( $action );
 			echo json_encode( $response );
 			die();

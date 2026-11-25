@@ -141,7 +141,9 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_wpwh_create_w
 
 			$args = array(
 				//Agents draft, humans activate
-				'status' => 'inactive',
+				'status'     => 'inactive',
+				//Only these drafts can be changed or deleted by the management actions
+				'created_by' => WP_Webhooks_Pro_Management::DRAFT_VALUE,
 			);
 
 			if( $type === 'trigger' ){
