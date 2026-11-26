@@ -368,15 +368,12 @@ class WP_Webhooks_Pro_Run{
 
 		if( ! empty( $webhook ) ){
 
-			$type        = ! empty( $webhook_group ) ? 'trigger' : 'action';
-			$update_args = array(
-				'status' => $new_status
-			);
+			$type = ! empty( $webhook_group ) ? 'trigger' : 'action';
 
-			//Once a human activates it, a URL drafted by the management actions belongs to the human and agents can no longer change it
-			if( $new_status === 'active' && WPWHPRO()->management->is_agent_draft( WPWHPRO()->management->get_webhook( $type, $webhook_group, $webhook ) ) ){
-				$update_args[ WP_Webhooks_Pro_Management::DRAFT_KEY ] = '';
-			}
+			//A human change hands a draft of the management actions over to the human
+			$update_args = array_merge( array(
+				'status' => $new_status
+			), WPWHPRO()->management->get_takeover_args( WPWHPRO()->management->get_webhook( $type, $webhook_group, $webhook ) ) );
 
 			$check = WPWHPRO()->webhook->update( $webhook, $type, $webhook_group, $update_args );
 
@@ -437,6 +434,12 @@ class WP_Webhooks_Pro_Run{
 				$data = apply_filters( 'ironikus_demo_' . $webhook_callback, $data, $webhook, $webhook_group, $webhooks[ $webhook ] );
 			}
 
+			//Testing a draft of the management actions hands it over to the human
+			$takeover_args = WPWHPRO()->management->get_takeover_args( $webhooks[ $webhook ] );
+			if( ! empty( $takeover_args ) ){
+				WPWHPRO()->webhook->update( $webhook, 'trigger', $webhook_group, $takeover_args );
+			}
+
 			$response_data = WPWHPRO()->webhook->post_to_webhook( $webhooks[ $webhook ], $data, array( 'blocking' => true ), true );
 
 			if ( ! empty( $response_data ) ) {
@@ -463,9 +466,10 @@ class WP_Webhooks_Pro_Run{
 		parse_str( $trigger_settings, $trigger_settings_data );
 
 		if( ! empty( $webhook_group ) && ! empty( $webhook ) ){
-		    $check = WPWHPRO()->webhook->update( $webhook, 'trigger', $webhook_group, array(
+		    //A human change hands a draft of the management actions over to the human
+		    $check = WPWHPRO()->webhook->update( $webhook, 'trigger', $webhook_group, array_merge( array(
                 'settings' => $trigger_settings_data
-            ) );
+            ), WPWHPRO()->management->get_takeover_args( WPWHPRO()->management->get_webhook( 'trigger', $webhook_group, $webhook ) ) ) );
 
 		    if( ! empty( $check ) ){
 		        $response['success'] = true;
@@ -489,9 +493,10 @@ class WP_Webhooks_Pro_Run{
 		parse_str( $action_settings, $action_settings_data );
 
 		if( ! empty( $webhook ) ){
-		    $check = WPWHPRO()->webhook->update( $webhook, 'action', '', array(
+		    //A human change hands a draft of the management actions over to the human
+		    $check = WPWHPRO()->webhook->update( $webhook, 'action', '', array_merge( array(
                 'settings' => $action_settings_data
-            ) );
+            ), WPWHPRO()->management->get_takeover_args( WPWHPRO()->management->get_webhook( 'action', '', $webhook ) ) ) );
 
 		    if( ! empty( $check ) ){
 		        $response['success'] = true;

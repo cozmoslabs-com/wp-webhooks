@@ -71,7 +71,7 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_wpwh_update_w
 				'parameter'         => $parameter,
 				'returns'           => $returns,
 				'returns_code'      => $returns_code,
-				'short_description' => __( 'Change the target URL or the settings of an inactive webhook URL created with wpwh_create_webhook_url. Active URLs and URLs created by a human are refused. Authentication templates and other credentials can only be set by a human.', 'wp-webhooks' ),
+				'short_description' => __( 'Change the target URL or the settings of an inactive webhook URL created with wpwh_create_webhook_url. Active URLs and URLs a human created or changed are refused. Authentication templates and other credentials can only be set by a human.', 'wp-webhooks' ),
 				'description'       => WPWHPRO()->management->get_action_description(),
 				'integration'       => 'wp-webhooks',
 				'premium'           => false,

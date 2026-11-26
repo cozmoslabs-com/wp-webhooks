@@ -94,7 +94,7 @@ class WP_Webhooks_Pro_Management {
 	 *
 	 * Only these drafts may be changed or deleted by agents. A URL a human
 	 * created, or paused, never carries the marker. The marker goes away once a
-	 * human activates the URL (WP_Webhooks_Pro_Run::ironikus_change_status_webhook_action()).
+	 * human changes the URL in the admin, see get_takeover_args().
 	 *
 	 * @param array $data The stored webhook URL data.
 	 *
@@ -104,6 +104,21 @@ class WP_Webhooks_Pro_Management {
 		$data = (array) $data;
 
 		return isset( $data[ self::DRAFT_KEY ] ) && $data[ self::DRAFT_KEY ] === self::DRAFT_VALUE;
+	}
+
+	/**
+	 * Arguments for WP_Webhooks_Pro_Webhook::update() that hand a draft of the management actions over to a human.
+	 *
+	 * Used by every human change of a URL in the admin: the status, the settings and Send Demo.
+	 * Once a human configured or tested a draft, agents can no longer change it, e.g. send it
+	 * to another host after a human chose an authentication template.
+	 *
+	 * @param array|null $webhook The stored webhook URL data.
+	 *
+	 * @return array Empty if the URL is not a draft of the management actions.
+	 */
+	public function get_takeover_args( $webhook ) {
+		return $this->is_agent_draft( $webhook ) ? array( self::DRAFT_KEY => '' ) : array();
 	}
 
 	/**
@@ -588,7 +603,7 @@ class WP_Webhooks_Pro_Management {
 	 * Find the webhook URL an agent wants to change or delete.
 	 *
 	 * Reads type, group and url_name from the request and refuses reserved Flow
-	 * URL names, active URLs and URLs a human created: agents only change the
+	 * URL names, active URLs and URLs a human created or changed: agents only change the
 	 * inactive drafts they created, see is_agent_draft(). Action URLs have no
 	 * group, they can call every action.
 	 *
@@ -661,9 +676,9 @@ class WP_Webhooks_Pro_Management {
 			return $result;
 		}
 
-		//An inactive URL can also be one a human paused, agents only change their own drafts
+		//An inactive URL can also be one a human paused or changed, agents only change their own untouched drafts
 		if( ! $this->is_agent_draft( $result['webhook'] ) ){
-			$result['error'] = $this->get_error_response( $action_slug, sprintf( __( 'This webhook URL was not created by an ability, so it can only be changed or deleted by a human: %s', 'wp-webhooks' ), $result['admin_url'] ), $result['log_args'] );
+			$result['error'] = $this->get_error_response( $action_slug, sprintf( __( 'This webhook URL was not created by an ability or a human changed it since, so it can only be changed or deleted by a human: %s', 'wp-webhooks' ), $result['admin_url'] ), $result['log_args'] );
 		}
 
 		return $result;
