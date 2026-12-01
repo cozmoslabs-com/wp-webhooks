@@ -122,6 +122,14 @@ if ( ! class_exists( 'WP_Webhooks_Pro' ) ) :
 		public $abilities;
 
 		/**
+		 * WPWHPRO Management Object.
+		 *
+		 * @var object|WP_Webhooks_Pro_Management
+		 * @since 3.5.1
+		 */
+		public $management;
+
+		/**
 		 * Throw error on object clone.
 		 *
 		 * Cloning instances of the class is forbidden.
@@ -172,6 +180,7 @@ if ( ! class_exists( 'WP_Webhooks_Pro' ) ) :
 				self::$instance->polling      	= new WP_Webhooks_Pro_Polling();
 				self::$instance->acf      		= new WP_Webhooks_Pro_ACF();
 				self::$instance->abilities      = new WP_Webhooks_Pro_Abilities();
+				self::$instance->management     = new WP_Webhooks_Pro_Management();
 
 				/**
 				 * Used to launch our integrations
@@ -217,6 +226,7 @@ if ( ! class_exists( 'WP_Webhooks_Pro' ) ) :
 			require_once WPWH_PLUGIN_DIR . 'core/includes/classes/class-wp-webhooks-pro-polling.php';
 			require_once WPWH_PLUGIN_DIR . 'core/includes/classes/class-wp-webhooks-pro-acf.php';
 			require_once WPWH_PLUGIN_DIR . 'core/includes/classes/class-wp-webhooks-pro-abilities.php';
+			require_once WPWH_PLUGIN_DIR . 'core/includes/classes/class-wp-webhooks-pro-management.php';
 
 			require_once WPWH_PLUGIN_DIR . 'core/includes/classes/class-wp-webhooks-pro-run.php';
 		}

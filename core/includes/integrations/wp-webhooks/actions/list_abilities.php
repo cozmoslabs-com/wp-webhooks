@@ -4,7 +4,9 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_list_abilitie
 	/**
 	 * Load the list_abilities action
 	 *
-	 * @since 6.9.0
+	 * Requires WordPress 6.9.0 or newer (Abilities API).
+	 *
+	 * @since 3.5.0
 	 * @author Ironikus <info@ironikus.com>
 	 */
 	class WP_Webhooks_Integrations_wp_webhooks_Actions_list_abilities {
@@ -99,12 +101,12 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_list_abilitie
 				return $return_args;
 			}
 
-			$namespace   = sanitize_title( $this->get_request_value( $response_body, 'namespace' ) );
-			$category    = sanitize_title( $this->get_request_value( $response_body, 'category' ) );
-			$return_only = $this->parse_return_only( $this->get_request_value( $response_body, 'return_only' ) );
-			$limit       = absint( $this->get_request_value( $response_body, 'limit' ) );
-			$offset      = absint( $this->get_request_value( $response_body, 'offset' ) );
-			$do_action   = $this->get_request_value( $response_body, 'do_action' );
+			$namespace   = sanitize_title( WPWHPRO()->abilities->get_request_value( $response_body, 'namespace' ) );
+			$category    = sanitize_title( WPWHPRO()->abilities->get_request_value( $response_body, 'category' ) );
+			$return_only = $this->parse_return_only( WPWHPRO()->abilities->get_request_value( $response_body, 'return_only' ) );
+			$limit       = absint( WPWHPRO()->abilities->get_request_value( $response_body, 'limit' ) );
+			$offset      = absint( WPWHPRO()->abilities->get_request_value( $response_body, 'offset' ) );
+			$do_action   = WPWHPRO()->abilities->get_request_value( $response_body, 'do_action' );
 
 			if( empty( $limit ) ){
 				$limit = absint( apply_filters( 'wpwhpro/abilities/list_abilities_default_limit', 100, $response_body ) );
@@ -121,7 +123,7 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_list_abilitie
 			}
 
 			$previous_user_id = get_current_user_id();
-			$this->maybe_set_run_as_user( $response_body );
+			WPWHPRO()->abilities->maybe_set_run_as_user( 'list_abilities', $response_body );
 
 			$abilities_output = array();
 			$total_matching = 0;
@@ -140,11 +142,11 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_list_abilitie
 					continue;
 				}
 
-				if( ! $this->is_ability_allowed( $ability_name, $response_body ) ){
+				if( ! WPWHPRO()->abilities->is_ability_allowed_for_endpoint( $ability_name, $response_body ) ){
 					continue;
 				}
 
-				if( ! $this->current_user_can_execute_ability( $ability ) ){
+				if( ! WPWHPRO()->abilities->current_user_can_execute_ability( $ability ) ){
 					continue;
 				}
 
@@ -158,7 +160,7 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_list_abilitie
 					continue;
 				}
 
-				$serialized = $this->serialize_ability( $ability, false );
+				$serialized = WPWHPRO()->abilities->serialize_ability( $ability, false );
 				$abilities_output[] = ! empty( $return_only ) ? $this->trim_fields( $serialized, $return_only ) : $serialized;
 			}
 
@@ -178,128 +180,6 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_list_abilitie
 
 			return $return_args;
 
-		}
-
-		private function serialize_ability( $ability, $include_schemas = false ){
-			$meta = method_exists( $ability, 'get_meta' ) ? $ability->get_meta() : array();
-			$annotations = isset( $meta['annotations'] ) && is_array( $meta['annotations'] ) ? $meta['annotations'] : array();
-
-			$output = array(
-				'name'        => method_exists( $ability, 'get_name' ) ? $ability->get_name() : '',
-				'label'       => method_exists( $ability, 'get_label' ) ? $ability->get_label() : '',
-				'description' => method_exists( $ability, 'get_description' ) ? $ability->get_description() : '',
-				'category'    => method_exists( $ability, 'get_category' ) ? $ability->get_category() : '',
-				'annotations' => $annotations,
-				'permission'  => true,
-				'meta'        => $meta,
-			);
-
-			if( $include_schemas ){
-				$output['input_schema'] = method_exists( $ability, 'get_input_schema' ) ? $ability->get_input_schema() : array();
-				$output['output_schema'] = method_exists( $ability, 'get_output_schema' ) ? $ability->get_output_schema() : array();
-			}
-
-			return $output;
-		}
-
-		private function current_user_can_execute_ability( $ability ){
-			$input = method_exists( $ability, 'normalize_input' ) ? $ability->normalize_input( null ) : null;
-
-			if( method_exists( $ability, 'validate_input' ) ){
-				$is_valid = $ability->validate_input( $input );
-				if( is_wp_error( $is_valid ) ){
-					$input = null;
-				}
-			}
-
-			$result = method_exists( $ability, 'check_permissions' ) ? $ability->check_permissions( $input ) : false;
-
-			return $result === true;
-		}
-
-		private function maybe_set_run_as_user( $response_body ){
-			$user_id = absint( apply_filters( 'wpwhpro/abilities/run_as_user_id', $this->get_endpoint_run_as_user_id(), 'list_abilities', $response_body ) );
-
-			if( ! empty( $user_id ) && get_user_by( 'id', $user_id ) ){
-				wp_set_current_user( $user_id );
-			} else {
-				wp_set_current_user( 0 );
-			}
-		}
-
-		private function get_endpoint_run_as_user_id(){
-			$settings = $this->get_action_settings();
-
-			if( isset( $settings['wpwhpro_abilities_run_as_user'] ) ){
-				return absint( $settings['wpwhpro_abilities_run_as_user'] );
-			}
-
-			return 0;
-		}
-
-		private function get_action_settings(){
-			$settings = get_option( 'wpwhpro_abilities_consumer_action_settings', array() );
-
-			if( ! is_array( $settings ) || ! isset( $settings['list_abilities'] ) || ! is_array( $settings['list_abilities'] ) ){
-				return array();
-			}
-
-			return $settings['list_abilities'];
-		}
-
-		private function get_run_as_user_setting(){
-			return array(
-				'id'            => 'wpwhpro_abilities_run_as_user',
-				'type'          => 'select',
-				'label'         => __( 'Execute abilities as user', 'wp-webhooks' ),
-				'choices'       => $this->get_user_choices(),
-				'multiple'      => false,
-				'placeholder'   => '',
-				'default_value' => '0',
-				'description'   => __( 'Choose the WordPress user used for ability discovery permission checks on this endpoint. Only abilities this user can execute are listed.', 'wp-webhooks' ),
-			);
-		}
-
-		private function is_ability_allowed( $ability_name, $response_body ){
-			$allowlist = apply_filters( 'wpwhpro/abilities/run_ability_allowlist', array(), $response_body );
-			$blacklist = apply_filters( 'wpwhpro/abilities/run_ability_blacklist', array(), $response_body );
-
-			$allowlist = is_array( $allowlist ) ? array_map( array( $this, 'sanitize_ability_name' ), $allowlist ) : array();
-			$blacklist = is_array( $blacklist ) ? array_map( array( $this, 'sanitize_ability_name' ), $blacklist ) : array();
-
-			if( in_array( $ability_name, $blacklist, true ) ){
-				return false;
-			}
-
-			if( ! empty( $allowlist ) && ! in_array( $ability_name, $allowlist, true ) ){
-				return false;
-			}
-
-			return true;
-		}
-
-		private function get_request_value( $response_body, $key ){
-			$content = isset( $response_body['content'] ) ? $response_body['content'] : array();
-			$value   = WPWHPRO()->helpers->validate_request_value( $content, $key );
-
-			if( $value === false && isset( $_REQUEST[ $key ] ) ){
-				$value = wp_unslash( $_REQUEST[ $key ] );
-			}
-
-			return $value;
-		}
-
-		private function get_user_choices(){
-			$choices = array(
-				'0' => array( 'label' => __( 'No user (anonymous)', 'wp-webhooks' ) ),
-			);
-
-			foreach( get_users( array( 'fields' => array( 'ID', 'user_login', 'user_email' ) ) ) as $user ){
-				$label = ! empty( $user->user_email ) ? $user->user_email : $user->user_login;
-				$choices[ (string) $user->ID ] = array( 'label' => $label );
-			}
-
-			return $choices;
 		}
 
 		private function parse_return_only( $return_only ){
@@ -323,10 +203,6 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_list_abilitie
 			}
 
 			return $output;
-		}
-
-		private function sanitize_ability_name( $ability_name ){
-			return preg_replace( '/[^a-z0-9\\-\\/]/', '', strtolower( trim( (string) $ability_name ) ) );
 		}
 
 	}

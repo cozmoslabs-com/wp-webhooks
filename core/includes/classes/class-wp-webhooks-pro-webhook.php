@@ -346,6 +346,15 @@ class WP_Webhooks_Pro_Webhook {
 				break;
 		}
 
+		//Saved with the URL, so e.g. an inactive URL is never active in between
+		if( isset( $args['status'] ) && ! empty( $args['status'] ) ){
+			$data['status'] = $args['status'];
+		}
+
+		//Marks the URLs drafted by the management actions, see WP_Webhooks_Pro_Management::is_agent_draft()
+		if( isset( $args['created_by'] ) && ! empty( $args['created_by'] ) ){
+			$data['created_by'] = sanitize_title( $args['created_by'] );
+		}
 
 		return $this->set_hooks( $webhook, $type, $data, $group );
 
@@ -612,6 +621,25 @@ class WP_Webhooks_Pro_Webhook {
 	 */
 
 	/**
+	 * Admin URL of the page that lists the webhook URLs of a trigger (Send Data) or the action URLs (Receive Data).
+	 *
+	 * @since 3.5.1
+	 * @param string $type  action or trigger
+	 * @param string $group The trigger slug, e.g. create_user. Action URLs are not bound to an action.
+	 *
+	 * @return string
+	 */
+	public function get_endpoint_admin_url( $type, $group = '' ){
+		if( $type === 'trigger' ){
+			$query = '&wpwhprovrs=send-data&wpwh-trigger=' . sanitize_title( $group );
+		} else {
+			$query = '&wpwhprovrs=receive-data#nav-webhook-actions';
+		}
+
+		return admin_url( 'admin.php?page=' . WPWHPRO()->settings->get_page_name() . $query );
+	}
+
+	/**
 	 * Display the actions in our backend actions table
 	 *
 	 * The structure to include your recpient looks like this:
@@ -721,16 +749,6 @@ class WP_Webhooks_Pro_Webhook {
 			'success' => false
 		);
 
-		//Validate against inactive action webhooks
-		if( isset( $webhooks[ $response_ident_value ] ) && isset( $webhooks[ $response_ident_value ]['status'] ) ){
-			if( $webhooks[ $response_ident_value ]['status'] === 'inactive' ){
-				status_header( 403 );
-				$return['msg'] = sprintf( WPWHPRO()->helpers->translate( 'Your current %s webhook is deactivated. Please activate it first.', 'webhooks-deactivated-webhook' ), WPWH_NAME );
-				WPWHPRO()->webhook->echo_response_data( $return );
-				exit;
-			}
-		}
-		
 		$response_body = WPWHPRO()->helpers->get_response_body();
 
 		// set the output to be JSON. (Default)
@@ -748,6 +766,14 @@ class WP_Webhooks_Pro_Webhook {
 		} else {
 			status_header( 403 );
 			$return['msg'] = sprintf( WPWHPRO()->helpers->translate( 'The given %s API Key is missing, please add it first.', 'webhooks-invalid-license-missing' ), WPWH_NAME );
+			WPWHPRO()->webhook->echo_response_data( $return );
+			exit;
+		}
+
+		//Validate against inactive action webhooks, only after the API key so the status is not revealed without it
+		if( isset( $webhooks[ $response_ident_value ]['status'] ) && $webhooks[ $response_ident_value ]['status'] === 'inactive' ){
+			status_header( 403 );
+			$return['msg'] = sprintf( WPWHPRO()->helpers->translate( 'Your current %s webhook is deactivated. Please activate it first.', 'webhooks-deactivated-webhook' ), WPWH_NAME );
 			WPWHPRO()->webhook->echo_response_data( $return );
 			exit;
 		}

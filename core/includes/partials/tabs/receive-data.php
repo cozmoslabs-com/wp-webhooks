@@ -56,6 +56,13 @@ if( isset( $_POST['ironikus-ability-action-settings-action'] ) ){
         $ability_action = sanitize_title( wp_unslash( $_POST['ironikus-ability-action-settings-action'] ) );
         $ability_actions_with_settings = array( 'run_ability', 'list_abilities', 'describe_ability' );
 
+        //Management actions have their own "Execute as user" setting, used when an action URL calls them
+        foreach( $actions as $settings_action ){
+            if( isset( $settings_action['action'] ) && WPWHPRO()->management->is_management_action( $settings_action ) ){
+                $ability_actions_with_settings[] = $settings_action['action'];
+            }
+        }
+
         if( in_array( $ability_action, $ability_actions_with_settings, true ) ){
             $ability_action_settings = get_option( 'wpwhpro_abilities_consumer_action_settings', array() );
             $ability_action_settings = is_array( $ability_action_settings ) ? $ability_action_settings : array();
@@ -81,6 +88,7 @@ $ability_consumer_actions = array( 'run_ability', 'list_abilities', 'describe_ab
 $ability_consumer_destructive_actions = array( 'run_ability' );
 $ability_consumer_settings = get_option( 'wpwhpro_abilities_consumer_action_settings', array() );
 $ability_consumer_settings = is_array( $ability_consumer_settings ) ? $ability_consumer_settings : array();
+$management_settings_url = admin_url( 'admin.php?page=' . WPWHPRO()->settings->get_page_name() . '&wpwhprovrs=settings' );
 $ability_consumer_user_choices = array(
     '0' => WPWHPRO()->helpers->translate( 'No user (anonymous)', 'wpwhpro-page-actions' ),
 );
@@ -89,6 +97,9 @@ foreach( get_users( array( 'fields' => array( 'ID', 'user_login', 'user_email' )
     $ability_user_label = ! empty( $ability_user->user_email ) ? $ability_user->user_email : $ability_user->user_login;
     $ability_consumer_user_choices[ (string) $ability_user->ID ] = $ability_user_label;
 }
+
+//IDs of the users that can run management actions, one query per capability instead of a check per user
+$management_user_ids = array();
 
 foreach( $actions as $identkey => $webhook_action ){
     $group = 'ungrouped';
@@ -380,7 +391,16 @@ if ( empty( $active_trigger ) ) {
 							$show_ability_controls = true;
 						}
 
-                        $show_ability_consumer_settings = in_array( $action['action'], $ability_consumer_actions, true );
+                        $is_management_action = WPWHPRO()->management->is_management_action( $action );
+                        $management_capability = $is_management_action ? WPWHPRO()->management->get_capability( $action['action'] ) : '';
+                        if( $is_management_action && ! isset( $management_user_ids[ $management_capability ] ) ){
+                            //WordPress < 5.9 ignores the capability argument and returns every user, as the list did before
+                            $management_user_ids[ $management_capability ] = array_map( 'strval', get_users( array( 'capability' => $management_capability, 'fields' => 'ID' ) ) );
+                        }
+                        $show_management_gate_notice = function_exists( 'wp_register_ability' ) && $is_management_action && ! WPWHPRO()->management->is_enabled();
+                        //An exposure made while the gate was on can still be removed, otherwise it would come back once the gate is turned on again
+                        $gate_allows_removal = $show_management_gate_notice && isset( WPWHPRO()->abilities ) && WPWHPRO()->abilities->is_action_exposed( $action['action'] );
+                        $show_ability_consumer_settings = in_array( $action['action'], $ability_consumer_actions, true ) || $is_management_action;
                         $ability_consumer_action_settings = isset( $ability_consumer_settings[ $action['action'] ] ) && is_array( $ability_consumer_settings[ $action['action'] ] ) ? $ability_consumer_settings[ $action['action'] ] : array();
                         $ability_consumer_run_as_user = isset( $ability_consumer_action_settings['wpwhpro_abilities_run_as_user'] ) ? absint( $ability_consumer_action_settings['wpwhpro_abilities_run_as_user'] ) : 0;
                         $ability_consumer_allow_destructive = isset( $ability_consumer_action_settings['wpwhpro_abilities_allow_destructive'] ) ? (int) $ability_consumer_action_settings['wpwhpro_abilities_allow_destructive'] === 1 : false;
@@ -406,6 +426,9 @@ if ( empty( $active_trigger ) ) {
 											$ability_is_exposed     = ! empty( $ability_ui['is_exposed'] );
 											?>
 											<div class="d-flex align-items-center mt-2">
+												<?php if( $is_management_action ) : ?>
+													<span class="wpwh-ability-pill wpwh-text-small mr-2 is-management"><?php echo esc_html__( 'Management', 'wp-webhooks' ); ?></span>
+												<?php endif; ?>
 												<span
 													class="wpwh-ability-pill wpwh-text-small mr-3 <?php echo $ability_is_exposed ? 'is-enabled' : 'is-disabled'; ?>"
 													data-wpwh-ability-pill="<?php echo esc_attr( $action['action'] ); ?>"
@@ -426,6 +449,36 @@ if ( empty( $active_trigger ) ) {
 													<label class="wpwh-toggle__btn" for="wpwh-ability-toggle-header-<?php echo esc_attr( $action['action'] ); ?>"></label>
 												</div>
 											</div>
+										<?php endif; ?>
+										<?php if( $show_management_gate_notice ) : ?>
+											<div class="d-flex align-items-center mt-2">
+												<span class="wpwh-ability-pill wpwh-text-small mr-3 is-management"><?php echo esc_html__( 'Management', 'wp-webhooks' ); ?></span>
+												<?php if( $gate_allows_removal ) : ?>
+												<div class="wpwh-toggle wpwh-toggle--on-off" data-tippy="" data-tippy-content="<?php echo esc_attr__( 'Management abilities are disabled, so this exposure has no effect. You can still remove it.', 'wp-webhooks' ); ?>">
+													<input
+														type="checkbox"
+														id="wpwh-ability-toggle-header-<?php echo esc_attr( $action['action'] ); ?>"
+														class="wpwh-toggle__input"
+														data-wpwh-event="toggle-ability"
+														data-wpwh-event-type="receive"
+														data-wpwh-action-slug="<?php echo esc_attr( $action['action'] ); ?>"
+														<?php //Exposing it again is refused while the gate is off, so no confirmation is asked first ?>
+														data-wpwh-ability-readonly="yes"
+														checked="checked"
+													>
+												<?php else : ?>
+												<div class="wpwh-toggle wpwh-toggle--on-off" data-tippy="" data-tippy-content="<?php echo esc_attr__( 'Management abilities are disabled. Activate "Allow management abilities" within the settings first.', 'wp-webhooks' ); ?>">
+													<input
+														type="checkbox"
+														id="wpwh-ability-toggle-header-<?php echo esc_attr( $action['action'] ); ?>"
+														class="wpwh-toggle__input"
+														disabled="disabled"
+													>
+												<?php endif; ?>
+													<label class="wpwh-toggle__btn" for="wpwh-ability-toggle-header-<?php echo esc_attr( $action['action'] ); ?>"></label>
+												</div>
+											</div>
+											<a class="wpwh-text-small mt-1" href="<?php echo esc_url( $management_settings_url ); ?>"><?php echo esc_html__( 'Enable management abilities', 'wp-webhooks' ); ?></a>
 										<?php endif; ?>
 									</div>
 								</div>
@@ -701,18 +754,33 @@ if ( empty( $active_trigger ) ) {
                                                         <tr valign="top">
                                                             <td>
                                                                 <select class="wpwh-form-input wpwh-w-100" name="wpwhpro_abilities_run_as_user" style="min-width:230px;">
-                                                                    <?php foreach( $ability_consumer_user_choices as $ability_user_id => $ability_user_label ) : ?>
+                                                                    <?php foreach( $ability_consumer_user_choices as $ability_user_id => $ability_user_label ) :
+                                                                        if( $is_management_action && (string) $ability_user_id === '0' ){
+                                                                            $ability_user_label = __( 'No user (calls are refused)', 'wp-webhooks' );
+                                                                        } elseif( $is_management_action && ! in_array( (string) $ability_user_id, $management_user_ids[ $management_capability ], true ) ){
+                                                                            //Only users that can run management actions are offered, a saved one that lost the capability stays visible
+                                                                            if( (string) $ability_consumer_run_as_user !== (string) $ability_user_id ){
+                                                                                continue;
+                                                                            }
+
+                                                                            if( ! user_can( (int) $ability_user_id, $management_capability ) ){
+                                                                                $ability_user_label .= ' ' . __( '(not allowed)', 'wp-webhooks' );
+                                                                            }
+                                                                        }
+                                                                    ?>
                                                                         <option value="<?php echo esc_attr( $ability_user_id ); ?>" <?php selected( (string) $ability_consumer_run_as_user, (string) $ability_user_id ); ?>><?php echo esc_html( $ability_user_label ); ?></option>
                                                                     <?php endforeach; ?>
                                                                 </select>
                                                             </td>
                                                             <td scope="row" valign="top">
                                                                 <label class="wpwh-form-label">
-                                                                    <strong><?php echo esc_html__( 'Execute abilities as user', 'wp-webhooks' ); ?></strong>
+                                                                    <strong><?php echo $is_management_action ? esc_html__( 'Execute as user', 'wp-webhooks' ) : esc_html__( 'Execute abilities as user', 'wp-webhooks' ); ?></strong>
                                                                 </label>
                                                             </td>
                                                             <td>
-                                                                <?php if( $action['action'] === 'list_abilities' ) : ?>
+                                                                <?php if( $is_management_action ) : ?>
+                                                                    <?php echo esc_html( sprintf( __( 'Required for calls through action URLs. Choose the WordPress user this management action runs for. Only administrators can run management actions (users with the %s capability), so only they are listed. Every active action URL can call this action as this user, and calls without a user are refused.', 'wp-webhooks' ), $management_capability ) ); ?>
+                                                                <?php elseif( $action['action'] === 'list_abilities' ) : ?>
                                                                     <?php echo esc_html__( 'Choose the WordPress user used for ability discovery permission checks. Only abilities this user can execute are listed.', 'wp-webhooks' ); ?>
                                                                 <?php elseif( $action['action'] === 'describe_ability' ) : ?>
                                                                     <?php echo esc_html__( 'Choose the WordPress user used for ability permission checks. The ability schema is only returned if this user can execute the ability.', 'wp-webhooks' ); ?>
@@ -785,6 +853,12 @@ if ( empty( $active_trigger ) ) {
                                                         <th class="wpwh-text-left wpwh-w-25"><?php echo esc_html__( 'Ability name', 'wp-webhooks' ); ?></th>
                                                         <td><code class="wpwh-inline-chip"><?php echo esc_html( $ability_ui['ability_name'] ); ?></code></td>
                                                     </tr>
+                                                    <?php if( $is_management_action ) : ?>
+                                                        <tr>
+                                                            <th class="wpwh-text-left wpwh-w-25"><?php echo esc_html__( 'Type', 'wp-webhooks' ); ?></th>
+                                                            <td><?php echo esc_html__( 'Management action. It lets AI agents inspect or draft the WP Webhooks configuration. Anything it creates stays inactive until a person activates it.', 'wp-webhooks' ); ?></td>
+                                                        </tr>
+                                                    <?php endif; ?>
                                                     <tr>
                                                         <th class="wpwh-text-left wpwh-w-25"><?php echo esc_html__( 'Safety', 'wp-webhooks' ); ?></th>
                                                         <td>

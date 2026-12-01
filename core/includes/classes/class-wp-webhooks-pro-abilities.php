@@ -5,14 +5,18 @@
  *
  * Bridges WP Webhooks actions into the WordPress Abilities API.
  *
- * @since 6.4.0
+ * Requires WordPress 6.9.0 or newer (Abilities API).
+ *
+ * @since 3.5.0
  */
 class WP_Webhooks_Pro_Abilities {
 
 	const OPTION_EXPOSED_ACTIONS = 'wpwhpro_abilities_exposed_actions';
 	const NAMESPACE_NAME         = 'wp-webhooks';
 	const CATEGORY_NAME          = 'wp-webhooks';
-	const SCHEMA_CACHE_VERSION   = '4';
+	const SCHEMA_CACHE_VERSION   = '6';
+	const RUN_AS_USER_SETTING    = 'wpwhpro_abilities_run_as_user';
+	const OPTION_ACTION_SETTINGS = 'wpwhpro_abilities_consumer_action_settings';
 	const CONSUMER_ACTIONS       = array(
 		'run_ability',
 		'list_abilities',
@@ -146,7 +150,8 @@ class WP_Webhooks_Pro_Abilities {
 			die();
 		}
 
-		if( ! $this->is_action_allowed_for_ability( $action ) ){
+		//Removing an exposure is always allowed, e.g. a management action while management abilities are disabled
+		if( $enabled && ! $this->is_action_allowed_for_ability( $action ) ){
 			$response['msg'] = $this->get_action_not_allowed_message( $action );
 			echo json_encode( $response );
 			die();
@@ -234,7 +239,25 @@ class WP_Webhooks_Pro_Abilities {
 			$is_allowed = $this->is_license_active();
 		}
 
-		return apply_filters( 'wpwhpro/abilities/is_action_allowed_for_ability', $is_allowed, $action );
+		$is_allowed = apply_filters( 'wpwhpro/abilities/is_action_allowed_for_ability', $is_allowed, $action );
+
+		//The management gate is applied after the filter so it cannot be bypassed
+		if( $this->is_management_action_blocked( $action ) ){
+			$is_allowed = false;
+		}
+
+		return $is_allowed;
+	}
+
+	/**
+	 * Check whether a management action is blocked by the plugin-level gate.
+	 *
+	 * @param array $action
+	 *
+	 * @return bool
+	 */
+	private function is_management_action_blocked( $action ) {
+		return WPWHPRO()->management->is_management_action( $action ) && ! WPWHPRO()->management->is_enabled();
 	}
 
 	/**
@@ -258,6 +281,10 @@ class WP_Webhooks_Pro_Abilities {
 	 * @return string
 	 */
 	private function get_action_not_allowed_message( $action ) {
+		if( $this->is_management_action_blocked( $action ) ){
+			return __( 'Management abilities are disabled. Activate "Allow management abilities" within the WP Webhooks settings first.', 'wp-webhooks' );
+		}
+
 		if( $this->is_ability_consumer_action( $action ) ){
 			return __( 'This action consumes abilities and cannot be exposed as an ability.', 'wp-webhooks' );
 		}
@@ -307,7 +334,9 @@ class WP_Webhooks_Pro_Abilities {
 
 		if( is_array( $cached ) ){
 			$this->ability_action_map[ $cached['name'] ] = $action['action'];
-			return $this->add_runtime_callbacks_to_ability( $cached, $action );
+			$ability = $this->add_runtime_callbacks_to_ability( $cached, $action );
+
+			return apply_filters( 'wpwhpro/abilities/map_action_to_ability', $ability, $action );
 		}
 
 		$ability_name = $this->get_ability_name_from_action( $action );
@@ -331,6 +360,7 @@ class WP_Webhooks_Pro_Abilities {
 					'action'       => $action['action'],
 					'readonly'     => $annotation['readonly'],
 					'destructive'  => $annotation['destructive'],
+					'management'   => ! empty( $annotation['management'] ),
 					'annotations'  => array(
 						'readonly'    => $annotation['readonly'],
 						'destructive' => $annotation['destructive'],
@@ -414,6 +444,189 @@ class WP_Webhooks_Pro_Abilities {
 		$return_args = WPWHPRO()->integrations->execute_actions( $return_data, $action_slug, '', '', $response_body );
 
 		return $this->normalize_action_return( $return_args );
+	}
+
+	/**
+	 * Return the settings saved for an action within "Ability action settings".
+	 *
+	 * Webhook URLs are not bound to an action, so the settings are stored per action
+	 * and apply to every webhook URL that calls it.
+	 *
+	 * @since 3.5.1
+	 * @param string $action_slug
+	 *
+	 * @return array
+	 */
+	public function get_action_settings( $action_slug ) {
+		$settings = get_option( self::OPTION_ACTION_SETTINGS, array() );
+
+		if( ! is_array( $settings ) || ! isset( $settings[ $action_slug ] ) || ! is_array( $settings[ $action_slug ] ) ){
+			return array();
+		}
+
+		return $settings[ $action_slug ];
+	}
+
+	/**
+	 * Return the user ID chosen in the "Execute as user" setting of an action.
+	 *
+	 * @since 3.5.1
+	 * @param string $action_slug
+	 *
+	 * @return int 0 if no user is set.
+	 */
+	public function get_endpoint_run_as_user_id( $action_slug ) {
+		$settings = $this->get_action_settings( $action_slug );
+
+		if( isset( $settings[ self::RUN_AS_USER_SETTING ] ) ){
+			return absint( $settings[ self::RUN_AS_USER_SETTING ] );
+		}
+
+		return 0;
+	}
+
+	/**
+	 * Switch the current user to the "Execute as user" of an ability consumer action.
+	 *
+	 * Falls back to the anonymous user (0) if no valid user is set.
+	 *
+	 * @since 3.5.1
+	 * @param string $action_slug
+	 * @param array  $response_body
+	 *
+	 * @return void
+	 */
+	public function maybe_set_run_as_user( $action_slug, $response_body ) {
+		$user_id = absint( apply_filters( 'wpwhpro/abilities/run_as_user_id', $this->get_endpoint_run_as_user_id( $action_slug ), $action_slug, $response_body ) );
+
+		if( ! empty( $user_id ) && get_user_by( 'id', $user_id ) ){
+			wp_set_current_user( $user_id );
+		} else {
+			wp_set_current_user( 0 );
+		}
+	}
+
+	/**
+	 * Return a request argument of an ability consumer action.
+	 *
+	 * Falls back to $_REQUEST, so the arguments can also be sent as query parameters.
+	 *
+	 * @since 3.5.1
+	 * @param array  $response_body
+	 * @param string $key
+	 *
+	 * @return mixed False if the argument is not set.
+	 */
+	public function get_request_value( $response_body, $key ) {
+		$content = isset( $response_body['content'] ) ? $response_body['content'] : array();
+		$value   = WPWHPRO()->helpers->validate_request_value( $content, $key );
+
+		if( $value === false && isset( $_REQUEST[ $key ] ) ){
+			$value = wp_unslash( $_REQUEST[ $key ] );
+		}
+
+		return $value;
+	}
+
+	/**
+	 * Sanitize an ability name coming from a request, e.g. wp-webhooks/wordpress-create-post.
+	 *
+	 * @since 3.5.1
+	 * @param string $ability_name
+	 *
+	 * @return string
+	 */
+	public function sanitize_ability_name( $ability_name ) {
+		return preg_replace( '/[^a-z0-9\\-\\/]/', '', strtolower( trim( (string) $ability_name ) ) );
+	}
+
+	/**
+	 * Check an ability name against the run_ability allowlist and blacklist filters.
+	 *
+	 * @since 3.5.1
+	 * @param string $ability_name
+	 * @param array  $response_body
+	 *
+	 * @return bool
+	 */
+	public function is_ability_allowed_for_endpoint( $ability_name, $response_body ) {
+		$allowlist = apply_filters( 'wpwhpro/abilities/run_ability_allowlist', array(), $response_body );
+		$blacklist = apply_filters( 'wpwhpro/abilities/run_ability_blacklist', array(), $response_body );
+
+		$allowlist = is_array( $allowlist ) ? array_map( array( $this, 'sanitize_ability_name' ), $allowlist ) : array();
+		$blacklist = is_array( $blacklist ) ? array_map( array( $this, 'sanitize_ability_name' ), $blacklist ) : array();
+
+		if( in_array( $ability_name, $blacklist, true ) ){
+			return false;
+		}
+
+		if( ! empty( $allowlist ) && ! in_array( $ability_name, $allowlist, true ) ){
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Check whether the current user may execute a registered ability.
+	 *
+	 * @since 3.5.1
+	 * @param WP_Ability $ability
+	 * @param mixed      $input               The input the ability will run with, or null when only discovering it.
+	 * @param bool       $require_valid_input True to deny on invalid input (execution), false to check with no input (discovery).
+	 *
+	 * @return bool
+	 */
+	public function current_user_can_execute_ability( $ability, $input = null, $require_valid_input = false ) {
+		if( method_exists( $ability, 'normalize_input' ) ){
+			$input = $ability->normalize_input( $input );
+		}
+
+		if( method_exists( $ability, 'validate_input' ) ){
+			$is_valid = $ability->validate_input( $input );
+			if( is_wp_error( $is_valid ) ){
+				if( $require_valid_input ){
+					return false;
+				}
+
+				$input = null;
+			}
+		}
+
+		$result = method_exists( $ability, 'check_permissions' ) ? $ability->check_permissions( $input ) : false;
+
+		return $result === true;
+	}
+
+	/**
+	 * Turn a registered ability into an array for webhook responses.
+	 *
+	 * @since 3.5.1
+	 * @param WP_Ability $ability
+	 * @param bool       $include_schemas
+	 *
+	 * @return array
+	 */
+	public function serialize_ability( $ability, $include_schemas = false ) {
+		$meta = method_exists( $ability, 'get_meta' ) ? $ability->get_meta() : array();
+		$annotations = isset( $meta['annotations'] ) && is_array( $meta['annotations'] ) ? $meta['annotations'] : array();
+
+		$output = array(
+			'name'        => method_exists( $ability, 'get_name' ) ? $ability->get_name() : '',
+			'label'       => method_exists( $ability, 'get_label' ) ? $ability->get_label() : '',
+			'description' => method_exists( $ability, 'get_description' ) ? $ability->get_description() : '',
+			'category'    => method_exists( $ability, 'get_category' ) ? $ability->get_category() : '',
+			'annotations' => $annotations,
+			'permission'  => true,
+			'meta'        => $meta,
+		);
+
+		if( $include_schemas ){
+			$output['input_schema'] = method_exists( $ability, 'get_input_schema' ) ? $ability->get_input_schema() : array();
+			$output['output_schema'] = method_exists( $ability, 'get_output_schema' ) ? $ability->get_output_schema() : array();
+		}
+
+		return $output;
 	}
 
 	/**
@@ -532,6 +745,26 @@ class WP_Webhooks_Pro_Abilities {
 							$property['enum'][] = (string) $choice_key;
 						}
 					}
+				}
+
+				//A list, or as before a single value or a JSON / comma separated string. Lists reach the action as a JSON string.
+				if( ! empty( $field['multiple'] ) ){
+					$item = $property;
+
+					//Choices that come from a query (e.g. post IDs) are often numbers
+					if( ! isset( $item['enum'] ) ){
+						$item['type'] = array( 'string', 'integer' );
+					}
+
+					$property = array(
+						'anyOf' => array(
+							$item,
+							array(
+								'type'  => 'array',
+								'items' => $item,
+							),
+						),
+					);
 				}
 				break;
 			case 'array':
@@ -709,11 +942,44 @@ class WP_Webhooks_Pro_Abilities {
 	/**
 	 * Classify an action for safety metadata.
 	 *
+	 * Annotations declared by the action in get_details() take precedence.
+	 * The slug heuristic is only used for actions that declare nothing.
+	 *
 	 * @param array $action
 	 *
 	 * @return array
 	 */
 	public function get_action_annotation( $action ) {
+		$declared = ( isset( $action['annotations'] ) && is_array( $action['annotations'] ) ) ? $action['annotations'] : array();
+
+		if( isset( $declared['readonly'] ) || isset( $declared['destructive'] ) ){
+			$readonly    = ! empty( $declared['readonly'] );
+			$destructive = ! empty( $declared['destructive'] );
+		} else {
+			$heuristic   = $this->get_heuristic_action_annotation( $action );
+			$readonly    = $heuristic['readonly'];
+			$destructive = $heuristic['destructive'];
+		}
+
+		if( $destructive ){
+			$readonly = false;
+		}
+
+		return apply_filters( 'wpwhpro/abilities/action_annotation', array(
+			'readonly'    => $readonly,
+			'destructive' => $destructive,
+			'management'  => ! empty( $declared['management'] ),
+		), $action );
+	}
+
+	/**
+	 * Guess the safety metadata of an action from its slug.
+	 *
+	 * @param array $action
+	 *
+	 * @return array
+	 */
+	private function get_heuristic_action_annotation( $action ) {
 		$action_slug = isset( $action['action'] ) ? $action['action'] : '';
 		$normalized  = strtolower( str_replace( '-', '_', $action_slug ) );
 		$readonly    = strpos( $normalized, 'get_' ) === 0;
@@ -739,14 +1005,10 @@ class WP_Webhooks_Pro_Abilities {
 			}
 		}
 
-		if( $destructive ){
-			$readonly = false;
-		}
-
-		return apply_filters( 'wpwhpro/abilities/action_annotation', array(
+		return array(
 			'readonly'    => $readonly,
 			'destructive' => $destructive,
-		), $action );
+		);
 	}
 
 	/**
@@ -937,6 +1199,7 @@ class WP_Webhooks_Pro_Abilities {
 			'parameters'  => isset( $action['parameter'] ) ? $action['parameter'] : array(),
 			'returns'     => isset( $action['returns'] ) ? $action['returns'] : array(),
 			'returns_code'=> isset( $action['returns_code'] ) ? $action['returns_code'] : array(),
+			'annotation'  => $this->get_action_annotation( $action ),
 		) ) );
 
 		return 'wpwhpro_ability_schema_' . $hash;

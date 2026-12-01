@@ -4,7 +4,9 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_run_ability' 
 	/**
 	 * Load the run_ability action
 	 *
-	 * @since 6.9.0
+	 * Requires WordPress 6.9.0 or newer (Abilities API).
+	 *
+	 * @since 3.5.0
 	 * @author Ironikus <info@ironikus.com>
 	 */
 	class WP_Webhooks_Integrations_wp_webhooks_Actions_run_ability {
@@ -93,9 +95,9 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_run_ability' 
 				return $return_args;
 			}
 
-			$ability_name  = $this->sanitize_ability_name( $this->get_request_value( $response_body, 'ability_name' ) );
-			$ability_input = $this->get_request_value( $response_body, 'ability_input' );
-			$do_action     = $this->get_request_value( $response_body, 'do_action' );
+			$ability_name  = WPWHPRO()->abilities->sanitize_ability_name( WPWHPRO()->abilities->get_request_value( $response_body, 'ability_name' ) );
+			$ability_input = WPWHPRO()->abilities->get_request_value( $response_body, 'ability_input' );
+			$do_action     = WPWHPRO()->abilities->get_request_value( $response_body, 'do_action' );
 
 			if( empty( $ability_name ) ){
 				$return_args['msg'] = __( 'Please set the ability_name argument as it is required.', 'action-run_ability-error' );
@@ -107,7 +109,7 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_run_ability' 
 				return $return_args;
 			}
 
-			if( ! $this->is_ability_allowed( $ability_name, $response_body ) ){
+			if( ! WPWHPRO()->abilities->is_ability_allowed_for_endpoint( $ability_name, $response_body ) ){
 				$return_args['msg'] = __( 'The requested ability is not allowed for this endpoint.', 'action-run_ability-error' );
 				return $return_args;
 			}
@@ -136,9 +138,9 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_run_ability' 
 			}
 
 			$previous_user_id = get_current_user_id();
-			$this->maybe_set_run_as_user( $response_body );
+			WPWHPRO()->abilities->maybe_set_run_as_user( 'run_ability', $response_body );
 
-			if( ! $this->current_user_can_execute_ability( $ability, $decoded_input ) ){
+			if( ! WPWHPRO()->abilities->current_user_can_execute_ability( $ability, $decoded_input, true ) ){
 				wp_set_current_user( $previous_user_id );
 				$return_args['msg'] = __( 'The configured endpoint user is not allowed to execute this ability.', 'action-run_ability-error' );
 				return $return_args;
@@ -220,68 +222,8 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_run_ability' 
 			return $ability_input;
 		}
 
-		private function current_user_can_execute_ability( $ability, $input ){
-			if( method_exists( $ability, 'normalize_input' ) ){
-				$input = $ability->normalize_input( $input );
-			}
-
-			if( method_exists( $ability, 'validate_input' ) ){
-				$is_valid = $ability->validate_input( $input );
-				if( is_wp_error( $is_valid ) ){
-					return false;
-				}
-			}
-
-			$result = method_exists( $ability, 'check_permissions' ) ? $ability->check_permissions( $input ) : false;
-
-			return $result === true;
-		}
-
-		private function maybe_set_run_as_user( $response_body ){
-			$user_id = absint( apply_filters( 'wpwhpro/abilities/run_as_user_id', $this->get_endpoint_run_as_user_id(), 'run_ability', $response_body ) );
-
-			if( ! empty( $user_id ) && get_user_by( 'id', $user_id ) ){
-				wp_set_current_user( $user_id );
-			} else {
-				wp_set_current_user( 0 );
-			}
-		}
-
-		private function get_endpoint_run_as_user_id(){
-			$settings = $this->get_action_settings();
-
-			if( isset( $settings['wpwhpro_abilities_run_as_user'] ) ){
-				return absint( $settings['wpwhpro_abilities_run_as_user'] );
-			}
-
-			return 0;
-		}
-
-		private function get_run_as_user_setting(){
-			return array(
-				'id'            => 'wpwhpro_abilities_run_as_user',
-				'type'          => 'select',
-				'label'         => __( 'Execute abilities as user', 'wp-webhooks' ),
-				'choices'       => $this->get_user_choices(),
-				'multiple'      => false,
-				'placeholder'   => '',
-				'default_value' => '0',
-				'description'   => __( 'Choose the WordPress user used for ability permission checks and execution on this endpoint. The ability permission callback is still enforced.', 'wp-webhooks' ),
-			);
-		}
-
-		private function get_allow_destructive_setting(){
-			return array(
-				'id'            => 'wpwhpro_abilities_allow_destructive',
-				'type'          => 'checkbox',
-				'label'         => __( 'Allow destructive abilities', 'wp-webhooks' ),
-				'default_value' => '',
-				'description'   => __( 'Allow this endpoint to execute abilities marked as destructive. Keep this disabled unless the endpoint is intentionally allowed to delete, uninstall, overwrite, or otherwise perform destructive operations.', 'wp-webhooks' ),
-			);
-		}
-
 		private function endpoint_allows_destructive_abilities( $response_body ){
-			$settings = $this->get_action_settings();
+			$settings = WPWHPRO()->abilities->get_action_settings( 'run_ability' );
 			$enabled = false;
 
 			if( isset( $settings['wpwhpro_abilities_allow_destructive'] ) ){
@@ -289,40 +231,6 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_run_ability' 
 			}
 
 			return apply_filters( 'wpwhpro/abilities/allow_destructive', $enabled, 'run_ability', $response_body );
-		}
-
-		private function get_action_settings(){
-			$settings = get_option( 'wpwhpro_abilities_consumer_action_settings', array() );
-
-			if( ! is_array( $settings ) || ! isset( $settings['run_ability'] ) || ! is_array( $settings['run_ability'] ) ){
-				return array();
-			}
-
-			return $settings['run_ability'];
-		}
-
-		private function get_request_value( $response_body, $key ){
-			$content = isset( $response_body['content'] ) ? $response_body['content'] : array();
-			$value   = WPWHPRO()->helpers->validate_request_value( $content, $key );
-
-			if( $value === false && isset( $_REQUEST[ $key ] ) ){
-				$value = wp_unslash( $_REQUEST[ $key ] );
-			}
-
-			return $value;
-		}
-
-		private function get_user_choices(){
-			$choices = array(
-				'0' => array( 'label' => __( 'No user (anonymous)', 'wp-webhooks' ) ),
-			);
-
-			foreach( get_users( array( 'fields' => array( 'ID', 'user_login', 'user_email' ) ) ) as $user ){
-				$label = ! empty( $user->user_email ) ? $user->user_email : $user->user_login;
-				$choices[ (string) $user->ID ] = array( 'label' => $label );
-			}
-
-			return $choices;
 		}
 
 		private function is_destructive_ability( $ability ){
@@ -361,28 +269,6 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wp_webhooks_Actions_run_ability' 
 			}
 
 			return false;
-		}
-
-		private function is_ability_allowed( $ability_name, $response_body ){
-			$allowlist = apply_filters( 'wpwhpro/abilities/run_ability_allowlist', array(), $response_body );
-			$blacklist = apply_filters( 'wpwhpro/abilities/run_ability_blacklist', array(), $response_body );
-
-			$allowlist = is_array( $allowlist ) ? array_map( array( $this, 'sanitize_ability_name' ), $allowlist ) : array();
-			$blacklist = is_array( $blacklist ) ? array_map( array( $this, 'sanitize_ability_name' ), $blacklist ) : array();
-
-			if( in_array( $ability_name, $blacklist, true ) ){
-				return false;
-			}
-
-			if( ! empty( $allowlist ) && ! in_array( $ability_name, $allowlist, true ) ){
-				return false;
-			}
-
-			return true;
-		}
-
-		private function sanitize_ability_name( $ability_name ){
-			return preg_replace( '/[^a-z0-9\\-\\/]/', '', strtolower( trim( (string) $ability_name ) ) );
 		}
 
 		private function normalize_wp_error( $error ){
