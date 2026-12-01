@@ -23,6 +23,7 @@ class WP_Webhooks_Pro_Helpers {
 	 */
 	const DISMISSIBLE_NOTIFICATIONS = array(
 		'wpwh_abilities_notification',
+		'wpwh_abilities_management_notification',
 		'wpwh_bf_2026',
 		'wpwh_payload_policy_notification',
 	);
@@ -984,10 +985,9 @@ class WP_Webhooks_Pro_Helpers {
         // abilities notice - make users aware that actions can be exposed as WordPress abilities, including the management abilities
         // - shown to everyone, but only plugin managers get the buttons, since the actions and settings tabs need the plugin capability
         // - the dismiss key changed when the management abilities were added, so the notice is shown again to users who dismissed the first version
-        $message  = '<p><strong>' . esc_html__( 'Your WP Webhooks actions can now be WordPress abilities', 'wp-webhooks' ) . '</strong></p>';
-        $message .= '<p>' . esc_html__( 'Any action, like creating a user or updating an order, can be registered as a WordPress ability. An AI assistant connected to your site through an MCP server can then discover it and run it.', 'wp-webhooks' ) . '</p>';
-        $message .= '<p><strong>' . esc_html__( 'New: let the AI help you set up WP Webhooks.', 'wp-webhooks' ) . '</strong> ' . esc_html__( 'Management abilities let an assistant list your triggers and actions, create webhook URLs and check the logs for you. Anything it creates stays inactive until you review it and turn it on. Only administrators can use them, and they first need to be allowed under Settings → Danger Zone.', 'wp-webhooks' ) . '</p>';
-        $message .= '<p>' . esc_html__( 'Nothing is exposed until you turn it on. Open an action, expand "Expose as Ability," and pick the capability callers need. Each request runs as a real WordPress user and has to have that capability.', 'wp-webhooks' ) . '</p>';
+        $message  = '<p><strong>' . esc_html__( 'Let AI assistants work with WP Webhooks', 'wp-webhooks' ) . '</strong></p>';
+        $message .= '<p>' . esc_html__( 'Turn any action, like creating a user or updating an order, into a WordPress ability. An AI assistant connected to your site can then find it and run it. Nothing is exposed until you switch it on: open an action, expand “Expose as Ability” and choose who can use it.', 'wp-webhooks' ) . '</p>';
+        $message .= '<p><strong>' . esc_html__( 'New: let an assistant help set up WP Webhooks.', 'wp-webhooks' ) . '</strong> ' . esc_html__( 'It can list your triggers and actions, create webhook URLs and check your logs. To get started, allow the assistant under Settings → Danger Zone. Webhooks the assistant creates stay inactive until you review and activate them.', 'wp-webhooks' ) . '</p>';
 
         $buttons = '';
 
