@@ -5,8 +5,8 @@ Contributors: ironikus, cozmoslabs
 Donate link: https://wp-webhooks.com/pricing/
 Tags: webhooks, automation, automate, automator, zapier, api, connector, integrations, automations, create user
 Requires at least: 4.7
-Tested up to: 7.1
-Stable Tag: 3.5.1
+Tested up to: 7.2
+Stable Tag: 3.5.2
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -329,6 +329,22 @@ Please report security bugs found in the source code of the WP Webhooks plugin t
 7. Run any registered WordPress Ability from an incoming webhook, with control over the user and destructive abilities.
 
 == Changelog ==
+= 3.5.2: December 07, 2026 =
+**Enhancements:**
+
+* Management abilities: AI agents connected through an MCP server can now inspect and set up WP Webhooks for you. Turn on "Allow management abilities" in Settings, then expose each management ability you want on the Receive Data screen.
+* Read-only management abilities: List actions, Describe action, List triggers, Describe trigger, List webhook URLs, List Flows, Describe Flow, Get logs and Get Flow logs.
+* Draft management abilities: Create webhook URL, Update webhook URL, Delete webhook URL, Create Flow, Update Flow, Create authentication template and Create data mapping template. Webhook URLs and Flows an agent creates stay inactive until a person activates them.
+* Agents can only change or delete the drafts they created. Once a person changes, activates or tests a webhook URL in the admin, the agent can no longer change it. Agents can never change who a URL runs as, its secrets, its credentials or its authentication template.
+* Management abilities run as the signed-in user over REST and MCP. Called through a webhook URL, they run as the user chosen in the action's "Execute as user" setting, which lists administrators only.
+
+**Fixes:**
+
+* Fire Flow ignored the Flow when only one Flow ID was given
+* Fire Flow now refuses inactive Flows when an AI agent calls it as an ability
+* Management abilities now refuse invalid JSON arguments instead of ignoring them
+* Updating a webhook URL without changing anything is no longer reported as an error
+
 = 3.5.1: November 11, 2026 =
 **Fix:**
 
