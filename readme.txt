@@ -32,6 +32,9 @@ A Flow allows you to connect both the triggers and actions together and create t
 **Abilities (AI agents & MCP):**
 Expose any WP Webhooks action as a [WordPress Ability](https://developer.wordpress.org/apis/abilities-api/) that AI assistants and agents can run. Turn an action on from the Receive Data screen and it is registered as an ability (for example `wp-webhooks/wordpress-create-post`) with an input schema, an output schema and a permission check. Exposed abilities are available over the WordPress REST API, and with an MCP server such as the [MCP Adapter](https://github.com/WordPress/mcp-adapter) they become tools for MCP clients like Claude and Cursor. You can also go the other way and run any ability registered on your site through a webhook. Requires WordPress 6.9 or newer.
 
+**Management abilities (AI agents):**
+Let an AI agent help you set up WP Webhooks. With management abilities turned on, an agent connected through MCP can look up the actions and triggers your site offers, list your webhook URLs, and draft new webhook URLs and authentication templates. Every webhook URL it creates stays inactive until you review and activate it. The agent can only change or delete the drafts it created, and never who a URL runs as, its secrets or its credentials. To use them, turn on "Allow management abilities" in Settings, then expose the management abilities you want on the Receive Data screen. With [WP Webhooks Pro](https://wp-webhooks.com/), agents can also draft Flows and read your logs.
+
 To give you some practical automation examples, here are a few things you can do via our plugin: 
 
 = Usage examples =
@@ -65,6 +68,7 @@ https://www.youtube.com/watch?v=EfagA_9Uy7o
 * Supports Zapier, Pabbly, Make, Integrately and many more
 * Expose any action as a WordPress Ability so AI agents and MCP clients can run it, with a per-action on/off toggle
 * Run, list and describe WordPress Abilities from an external service through a webhook
+* Let AI agents look up your actions, triggers and webhook URLs, and draft webhook URLs and authentication templates that stay inactive until you activate them
 
 **[Paid Member Subscriptions](https://wp-webhooks.com/integrations/paid-member-subscriptions/) related integrations**
 
@@ -310,6 +314,10 @@ Yes. You can expose any WP Webhooks action as a [WordPress Ability](https://deve
 
 Nothing is exposed until you turn it on. Exposure is set per action and is off by default, so you publish only the operations you choose. Read-only actions (such as "Get post") are marked as read-only; exposing an action that changes or deletes data asks you to confirm first. Every ability runs behind a permission check, and premium actions require an active license before they can be exposed.
 
+= Can an AI agent set up WP Webhooks for me? =
+
+Yes, with management abilities. Once you turn on "Allow management abilities" in Settings and expose the management abilities you want, an agent can list your actions, triggers and webhook URLs, and create webhook URLs and authentication templates. Webhook URLs an agent creates stay inactive until a person activates them. An agent can only change or delete the webhook URLs it created, and once you change, activate or test one in the admin, the agent can no longer change it. Over MCP and the REST API, management abilities run as the signed-in user. Called through a webhook URL, they run as the administrator you choose in the action's "Execute as user" setting.
+
 = Can I run abilities from other plugins through a webhook? =
 
 Yes. WP Webhooks includes three actions for this: Run ability, List abilities and Describe ability. They let an external service discover and execute any ability registered on your site, including abilities from WordPress core or other plugins, through a standard webhook URL. You can choose which user these actions run as, and running abilities that change data is kept behind a separate setting.
@@ -330,20 +338,12 @@ Please report security bugs found in the source code of the WP Webhooks plugin t
 
 == Changelog ==
 = 3.5.2: December 07, 2026 =
-**Enhancements:**
+**New:**
 
-* Management abilities: AI agents connected through an MCP server can now inspect and set up WP Webhooks for you. Turn on "Allow management abilities" in Settings, then expose each management ability you want on the Receive Data screen.
-* Read-only management abilities: List actions, Describe action, List triggers, Describe trigger, List webhook URLs, List Flows, Describe Flow, Get logs and Get Flow logs.
-* Draft management abilities: Create webhook URL, Update webhook URL, Delete webhook URL, Create Flow, Update Flow, Create authentication template and Create data mapping template. Webhook URLs and Flows an agent creates stay inactive until a person activates them.
-* Agents can only change or delete the drafts they created. Once a person changes, activates or tests a webhook URL in the admin, the agent can no longer change it. Agents can never change who a URL runs as, its secrets, its credentials or its authentication template.
-* Management abilities run as the signed-in user over REST and MCP. Called through a webhook URL, they run as the user chosen in the action's "Execute as user" setting, which lists administrators only.
-
-**Fixes:**
-
-* Fire Flow ignored the Flow when only one Flow ID was given
-* Fire Flow now refuses inactive Flows when an AI agent calls it as an ability
-* Management abilities now refuse invalid JSON arguments instead of ignoring them
-* Updating a webhook URL without changing anything is no longer reported as an error
+* Management abilities. AI agents connected through an MCP server can now inspect and set up WP Webhooks for you. Turn on "Allow management abilities" in Settings, then expose each management ability you want on the Receive Data screen.
+* Read-only management abilities: List actions, Describe action, List triggers, Describe trigger and List webhook URLs.
+* Draft management abilities: Create webhook URL, Update webhook URL, Delete webhook URL and Create authentication template. Webhook URLs an agent creates stay inactive until a person activates them.
+* Agents can only change or delete the webhook URLs they created. Once a person changes, activates or tests a URL in the admin, the agent can no longer change it. Agents can never change who a URL runs as, its secrets, its credentials or its authentication template.
 
 = 3.5.1: November 11, 2026 =
 **Fix:**
