@@ -117,7 +117,7 @@ class WP_Webhooks_Pro_Polling {
 			$user_results = $user_query->get_results();
 
 			foreach( $user_results as $urk => $urv ){
-				$user_results[ $urk ] = (array) $urv;
+				$user_results[ $urk ] = WPWHPRO()->payload_policy->get_user_response( $urv );
 				$user_results[ $urk ]['id'] = $urv->ID;
 			}
 

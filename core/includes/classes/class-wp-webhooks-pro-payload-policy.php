@@ -457,7 +457,7 @@ class WP_Webhooks_Pro_Payload_Policy {
 	/**
 	 * Determine whether a field key looks sensitive based on its name
 	 *
-	 * - a heuristic used only to flag options in the UI; it removes nothing on its own
+	 * - a heuristic that flags options in the UI and decides what action responses leave out
 	 *
 	 * @param string $key - the field key to check
 	 * @return bool - whether the key matches a sensitive name pattern
@@ -490,6 +490,50 @@ class WP_Webhooks_Pro_Payload_Policy {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Prepare a user for an action response without its credentials
+	 *
+	 * - keeps the JSON shape of a WP_User (data, ID, caps, cap_key, roles, allcaps, filter) so integrations read the same paths
+	 * - drops every sensitive column from the data row, e.g. user_pass and user_activation_key
+	 * - returns anything that is not a WP_User unchanged, e.g. false from get_userdata() for a deleted user
+	 *
+	 * @param WP_User|mixed $user - the user to return
+	 * @return array|mixed - the user without sensitive columns
+	 */
+	public function get_user_response( $user ){
+
+		if( ! $user instanceof WP_User ){
+			return $user;
+		}
+
+		$response = get_object_vars( $user );
+		$response['data'] = $this->remove_sensitive_keys( (array) $user->data );
+
+		return $response;
+	}
+
+	/**
+	 * Remove every top-level key that holds a credential
+	 *
+	 * - always removes the core credential keys, so trimming the sensitive patterns for the UI cannot expose them
+	 * - removes every other key that is_sensitive_key() flags
+	 *
+	 * @param array $data - e.g. user meta, a database row or echoed request data
+	 * @return array - the data without sensitive keys
+	 */
+	public function remove_sensitive_keys( $data ){
+
+		$credential_keys = array( 'user_pass', 'user_activation_key', 'session_tokens' );
+
+		foreach( $data as $key => $value ){
+			if( in_array( $key, $credential_keys, true ) || $this->is_sensitive_key( $key ) ){
+				unset( $data[ $key ] );
+			}
+		}
+
+		return $data;
 	}
 
 }

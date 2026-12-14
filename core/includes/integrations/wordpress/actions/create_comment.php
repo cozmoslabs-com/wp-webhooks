@@ -146,7 +146,7 @@ function my_custom_callback_function( $comment_id, $commentdata, $return_args ){
 				'webhook_name' => 'Create a comment',
 				'webhook_slug' => 'create_comment',
 				'tipps' => array(
-					WPWHPRO()->helpers->translate( "For security reasons, we don't send the password within the webhook response. To send the password as well, you can check out the following filter: <code>wpwhpro/webhooks/action_create_comment_restrict_user_values</code>", $translation_ident ),
+					WPWHPRO()->helpers->translate( "For security reasons, we never send the password hash or other credentials within the webhook response. To remove more user fields, you can use the following filter: <code>wpwhpro/webhooks/action_create_comment_restrict_user_values</code>", $translation_ident ),
 				)
 			) );
 
@@ -325,8 +325,8 @@ function my_custom_callback_function( $comment_id, $commentdata, $return_args ){
 					$user = get_user_by( 'email', sanitize_email( $comment->comment_author_email ) );
 					if( ! empty( $user ) && ! is_wp_error( $user ) ){
 						$return_args['data']['user_id'] = $user->data->ID;
-						$return_args['data']['user_data'] = $user;
-						$return_args['data']['user_data_meta'] = get_user_meta( $user->data->ID );
+						$return_args['data']['user_data'] = WPWHPRO()->payload_policy->get_user_response( $user );
+						$return_args['data']['user_data_meta'] = WPWHPRO()->payload_policy->remove_sensitive_keys( get_user_meta( $user->data->ID ) );
 	
 						//Restrict password
 						$restrict = apply_filters( 'wpwhpro/webhooks/action_create_comment_restrict_user_values', array( 'user_pass' ) );
@@ -334,8 +334,8 @@ function my_custom_callback_function( $comment_id, $commentdata, $return_args ){
 						if( is_array( $restrict ) && ! empty( $restrict ) ){
 	
 							foreach( $restrict as $data_key ){
-								if( ! empty( $return_args['data']['user_data'] ) && isset( $return_args['data']['user_data']->data ) && isset( $return_args['data']['user_data']->data->{$data_key} )){
-									unset( $return_args['data']['user_data']->data->{$data_key} );
+								if( isset( $return_args['data']['user_data']['data'][ $data_key ] ) ){
+									unset( $return_args['data']['user_data']['data'][ $data_key ] );
 								}
 							}
 							
