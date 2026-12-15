@@ -469,7 +469,11 @@ function my_custom_callback_function( $return_args, $post_query, $args, $return_
 
 						switch( $single_return ){
 							case 'all':
-								$return_args['data'][ $single_return ] = $post_query;
+								$query_response = get_object_vars( $post_query );
+								$query_response['posts'] = is_array( $post_query->posts ) ? array_map( array( WPWHPRO()->payload_policy, 'get_post_response' ), $post_query->posts ) : $post_query->posts;
+								$query_response['post'] = WPWHPRO()->payload_policy->get_post_response( $post_query->post );
+								$query_response['queried_object'] = WPWHPRO()->payload_policy->get_post_response( $post_query->queried_object );
+								$return_args['data'][ $single_return ] = $query_response;
 								break;
 							case 'posts':
 								$return_args['data'][ $single_return ] = $post_query->posts;
@@ -522,13 +526,13 @@ function my_custom_callback_function( $return_args, $post_query, $args, $return_
 						//Add the meta data to the posts array
 						if( isset( $return_args['data']['posts'] ) && is_array( $return_args['data']['posts'] ) ){
 							foreach( $return_args['data']['posts'] as $single_post_key => $single_post ){
-								$return_args['data']['posts'][ $single_post_key ]->meta_data = get_post_meta( $single_post->ID );
+								$return_args['data']['posts'][ $single_post_key ]->meta_data = WPWHPRO()->payload_policy->remove_sensitive_post_meta( get_post_meta( $single_post->ID ) );
 							}
 						}
 
 						//Add the post meta to the single post
 						if( isset( $return_args['data']['post'] ) && is_object( $return_args['data']['post'] ) ){
-							$return_args['data']['post']->meta_data = get_post_meta( $return_args['data']['post']->ID );
+							$return_args['data']['post']->meta_data = WPWHPRO()->payload_policy->remove_sensitive_post_meta( get_post_meta( $return_args['data']['post']->ID ) );
 						}
 					}
 
@@ -537,13 +541,13 @@ function my_custom_callback_function( $return_args, $post_query, $args, $return_
 						//Add the meta data to the posts array
 						if( isset( $return_args['data']['posts'] ) && is_array( $return_args['data']['posts'] ) ){
 							foreach( $return_args['data']['posts'] as $single_post_key => $single_post ){
-								$return_args['data']['posts'][ $single_post_key ]->acf_data = get_fields( $single_post->ID );
+								$return_args['data']['posts'][ $single_post_key ]->acf_data = WPWHPRO()->payload_policy->remove_sensitive_post_meta( get_fields( $single_post->ID ) );
 							}
 						}
 
 						//Add the post meta to the single post
 						if( isset( $return_args['data']['post'] ) && is_object( $return_args['data']['post'] ) ){
-							$return_args['data']['post']->acf_data = get_fields( $return_args['data']['post']->ID );
+							$return_args['data']['post']->acf_data = WPWHPRO()->payload_policy->remove_sensitive_post_meta( get_fields( $return_args['data']['post']->ID ) );
 						}
 					}
 
@@ -562,6 +566,15 @@ function my_custom_callback_function( $return_args, $post_query, $args, $return_
 						if( isset( $return_args['data']['post'] ) && is_object( $return_args['data']['post'] ) ){
 							$return_args['data']['post']->taxonomies = wp_get_post_terms( $return_args['data']['post']->ID, $post_taxonomies_out );
 						}
+					}
+
+					//Convert the posts last, as the loops above attach meta, ACF data and taxonomies to the post objects
+					if( isset( $return_args['data']['posts'] ) && is_array( $return_args['data']['posts'] ) ){
+						$return_args['data']['posts'] = array_map( array( WPWHPRO()->payload_policy, 'get_post_response' ), $return_args['data']['posts'] );
+					}
+
+					if( isset( $return_args['data']['post'] ) ){
+						$return_args['data']['post'] = WPWHPRO()->payload_policy->get_post_response( $return_args['data']['post'] );
 					}
 
 					$return_args['msg'] = WPWHPRO()->helpers->translate( "Query was successfully executed.", 'action-get_posts-success' );

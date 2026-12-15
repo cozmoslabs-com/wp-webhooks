@@ -255,12 +255,12 @@ function my_custom_callback_function( $return_args, $post_id, $thumbnail_size, $
 				$post = get_post( $post_id );
 				$post_thumbnail = get_the_post_thumbnail_url( $post_id, $thumbnail_sizes );
 				$post_terms = wp_get_post_terms( $post_id, $post_taxonomies_out );
-				$post_meta = get_post_meta( $post_id );
+				$post_meta = WPWHPRO()->payload_policy->remove_sensitive_post_meta( get_post_meta( $post_id ) );
 				$permalink = get_permalink( $post_id );
 
 				$acf_data = '';
 				if( WPWHPRO()->helpers->is_plugin_active( 'advanced-custom-fields' ) ){
-					$acf_data = get_fields( $post_id );
+					$acf_data = WPWHPRO()->payload_policy->remove_sensitive_post_meta( get_fields( $post_id ) );
 				}
 
 				if ( is_wp_error( $post ) ) {
@@ -271,7 +271,7 @@ function my_custom_callback_function( $return_args, $post_id, $thumbnail_size, $
 
 						switch( $single_return ){
 							case 'all':
-								$return_args['data'][ 'post' ] = $post;
+								$return_args['data'][ 'post' ] = WPWHPRO()->payload_policy->get_post_response( $post );
 								$return_args['data'][ 'post_thumbnail' ] = $post_thumbnail;
 								$return_args['data'][ 'post_terms' ] = $post_terms;
 								$return_args['data'][ 'post_meta' ] = $post_meta;
@@ -283,7 +283,7 @@ function my_custom_callback_function( $return_args, $post_id, $thumbnail_size, $
 
 								break;
 							case 'post':
-								$return_args['data'][ $single_return ] = $post;
+								$return_args['data'][ $single_return ] = WPWHPRO()->payload_policy->get_post_response( $post );
 								break;
 							case 'post_thumbnail':
 								$return_args['data'][ $single_return ] = $post_thumbnail;

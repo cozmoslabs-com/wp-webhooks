@@ -536,4 +536,50 @@ class WP_Webhooks_Pro_Payload_Policy {
 		return $data;
 	}
 
+	/**
+	 * Prepare a post for an action response without its password
+	 *
+	 * - keeps the JSON shape of a WP_Post, plus any properties an action attached (meta_data, acf_data, taxonomies), so integrations read the same paths
+	 * - replaces post_password with a has_password boolean
+	 * - returns anything that is not a WP_Post unchanged, e.g. null or a post ID from a fields=ids query
+	 *
+	 * @param WP_Post|mixed $post - the post to return
+	 * @return array|mixed - the post without its password
+	 */
+	public function get_post_response( $post ){
+
+		if( ! $post instanceof WP_Post ){
+			return $post;
+		}
+
+		$response = get_object_vars( $post );
+		$response['has_password'] = $post->post_password !== '';
+		unset( $response['post_password'] );
+
+		return $response;
+	}
+
+	/**
+	 * Remove every post meta key that holds a secret
+	 *
+	 * - removes every key remove_sensitive_keys() removes
+	 * - removes keys whose names look harmless but hold a secret, e.g. the WooCommerce order key that opens an order without a login
+	 *
+	 * @param array|mixed $meta - post meta as get_post_meta() or ACF's get_fields() return it
+	 * @return array|mixed - the meta without secret keys
+	 */
+	public function remove_sensitive_post_meta( $meta ){
+
+		if( ! is_array( $meta ) ){
+			return $meta;
+		}
+
+		$secret_keys = apply_filters( 'wpwhpro/admin/payload_policy/secret_post_meta_keys', array(
+			'_order_key',
+			'_edd_payment_purchase_key',
+		) );
+
+		return array_diff_key( $this->remove_sensitive_keys( $meta ), array_flip( (array) $secret_keys ) );
+	}
+
 }
