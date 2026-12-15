@@ -297,7 +297,6 @@ function my_custom_callback_function( $user_data, $user_id, $user_meta, $update 
 					"display_name" => "username",
 					"first_name" => "Jon",
 					"last_name" => "Doe",
-					"user_pass" => "SomeCustomUserpass123",
 					"additional_roles" => "author:add"
 				),
 				"manage_meta_data" => array(
@@ -629,7 +628,7 @@ function my_custom_callback_function( $user_data, $user_id, $user_meta, $update 
 
 				$return_args['success'] = true;
 				$return_args['data']['user_id'] = $user_id;
-				$return_args['data']['user_data'] = $user_data;
+				$return_args['data']['user_data'] = WPWHPRO()->payload_policy->remove_sensitive_keys( $user_data );
 
 				if( apply_filters( 'wpwhpro/run/create_action_user_email_notification', true ) && $send_email == 'yes' ){
 					wp_new_user_notification( $user_id, null, 'both' );
@@ -637,7 +636,7 @@ function my_custom_callback_function( $user_data, $user_id, $user_meta, $update 
 			} else {
 				$return_args['msg'] = WPWHPRO()->helpers->translate("An error occured while creating the user. Please check the response for more details.", 'action-create-user-success' );
 				$return_args['data']['user_id'] = $user_id;
-				$return_args['data']['user_data'] = $user_data;
+				$return_args['data']['user_data'] = WPWHPRO()->payload_policy->remove_sensitive_keys( $user_data );
 			}
 
 			if( ! empty( $do_action ) ){

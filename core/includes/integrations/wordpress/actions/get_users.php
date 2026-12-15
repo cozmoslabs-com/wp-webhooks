@@ -104,12 +104,10 @@ function my_custom_callback_function( $return_args, $user_query, $args, $return_
 				  array (
 					'ID' => '50',
 					'user_login' => 'jon',
-					'user_pass' => '$P$BmFilT8WMcJahus2xZ0PK06UGGyAjA/',
 					'user_nicename' => 'jon',
 					'user_email' => 'jon@doe.test',
 					'user_url' => '',
 					'user_registered' => '2018-09-19 14:23:16',
-					'user_activation_key' => '',
 					'user_status' => '0',
 					'display_name' => 'jon',
 					'spam' => '0',
@@ -359,6 +357,23 @@ function my_custom_callback_function( $return_args, $user_query, $args, $return_
 			}
 
 			if( ! empty( $serialized_args ) && is_array( $serialized_args ) ){
+
+				if( isset( $serialized_args['fields'] ) ){
+					if( is_array( $serialized_args['fields'] ) ){
+						foreach( $serialized_args['fields'] as $field_key => $field ){
+							if( WPWHPRO()->payload_policy->is_sensitive_key( $field ) ){
+								unset( $serialized_args['fields'][ $field_key ] );
+							}
+						}
+
+						if( empty( $serialized_args['fields'] ) ){
+							$serialized_args['fields'] = 'all';
+						}
+					} elseif( WPWHPRO()->payload_policy->is_sensitive_key( $serialized_args['fields'] ) ){
+						$serialized_args['fields'] = 'all';
+					}
+				}
+
 				$user_query = new WP_User_Query( $serialized_args );
 
 				if ( is_wp_error( $user_query ) ) {
@@ -372,7 +387,17 @@ function my_custom_callback_function( $return_args, $user_query, $args, $return_
 								$return_args['data'][ $single_return ] = $user_query;
 								break;
 							case 'get_results':
-								$return_args['data'][ $single_return ] = $user_query->get_results();
+								$user_results = array();
+								foreach( $user_query->get_results() as $user_key => $user_item ){
+									if( $user_item instanceof WP_User ){
+										$user_results[ $user_key ] = WPWHPRO()->payload_policy->get_user_response( $user_item );
+									} elseif( is_object( $user_item ) ){
+										$user_results[ $user_key ] = WPWHPRO()->payload_policy->remove_sensitive_keys( (array) $user_item );
+									} else {
+										$user_results[ $user_key ] = $user_item;
+									}
+								}
+								$return_args['data'][ $single_return ] = $user_results;
 								break;
 							case 'get_total':
 								$return_args['data'][ $single_return ] = $user_query->get_total();
@@ -387,8 +412,8 @@ function my_custom_callback_function( $return_args, $user_query, $args, $return_
 						if( $single_return === 'meta_data' ){
 							if( isset( $return_args['data']['get_results'] ) && ! empty( $return_args['data']['get_results'] ) ){
 								foreach( $return_args['data']['get_results'] as $user_key => $user_data ){
-									if( isset( $user_data->data ) && isset( $user_data->data->ID ) ){
-										$return_args['data']['get_results'][ $user_key ]->data->meta_data = get_user_meta( $user_data->data->ID );
+									if( isset( $user_data['data'] ) && isset( $user_data['data']['ID'] ) ){
+										$return_args['data']['get_results'][ $user_key ]['data']['meta_data'] = WPWHPRO()->payload_policy->remove_sensitive_keys( get_user_meta( $user_data['data']['ID'] ) );
 									}
 								}
 							}
@@ -398,8 +423,8 @@ function my_custom_callback_function( $return_args, $user_query, $args, $return_
 							if( WPWHPRO()->helpers->is_plugin_active( 'advanced-custom-fields' ) ){
 								if( isset( $return_args['data']['get_results'] ) && ! empty( $return_args['data']['get_results'] ) ){
 									foreach( $return_args['data']['get_results'] as $user_key => $user_data ){
-										if( isset( $user_data->data ) && isset( $user_data->data->ID ) ){
-											$return_args['data']['get_results'][ $user_key ]->data->acf_data = get_fields( 'user_' . $user_data->data->ID );
+										if( isset( $user_data['data'] ) && isset( $user_data['data']['ID'] ) ){
+											$return_args['data']['get_results'][ $user_key ]['data']['acf_data'] = get_fields( 'user_' . $user_data['data']['ID'] );
 										}
 									}
 								}

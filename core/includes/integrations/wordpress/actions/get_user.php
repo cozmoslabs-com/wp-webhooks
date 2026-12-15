@@ -75,12 +75,10 @@ function my_custom_callback_function( $return_args, $user_value, $value_type, $u
 			  array (
 				'ID' => '78',
 				'user_login' => 'demo',
-				'user_pass' => '$P$BNibyUQOn6H5wJNi1Nb9ZxI8iK5mZi0',
 				'user_nicename' => 'demo',
 				'user_email' => 'demo@demo.demo',
 				'user_url' => '',
 				'user_registered' => '2019-07-03 15:13:43',
-				'user_activation_key' => '',
 				'user_status' => '0',
 				'display_name' => 'demo',
 				'spam' => '0',
@@ -409,8 +407,8 @@ function my_custom_callback_function( $return_args, $user_value, $value_type, $u
 
 						$return_args['msg'] = WPWHPRO()->helpers->translate("User was successfully returned.", 'action-get_users-success' );
 						$return_args['success'] = true;
-						$return_args['data'] = $user;
-						$return_args['user_meta'] = $user_meta;
+						$return_args['data'] = WPWHPRO()->payload_policy->get_user_response( $user );
+						$return_args['user_meta'] = WPWHPRO()->payload_policy->remove_sensitive_keys( $user_meta );
 						$return_args['user_posts_url'] = get_author_posts_url( $user->ID );
 
 						if( WPWHPRO()->helpers->is_plugin_active( 'advanced-custom-fields' ) ){

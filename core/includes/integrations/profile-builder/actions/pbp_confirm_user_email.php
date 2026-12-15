@@ -40,8 +40,7 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_profile_builder_Actions_pbp_confi
                     'registered' => '2025-12-16 15:16:45',
                     'activated' => '0000-00-00 00:00:00',
                     'active' => '0',
-                    'activation_key' => 'ca02de552ce5918f',
-                    'meta' => 'a:11:{s:10:"user_login";s:2:"da";s:10:"first_name";s:0:"";s:9:"last_name";s:0:"";s:9:"user_pass";s:63:"$wp$2y$10$9oa9Nn0iTnBi7oIPl5fT.uO.PW8jyFDbIHoDVWn3u/GvOVHHCGJyO";s:8:"nickname";s:0:"";s:11:"description";s:0:"";s:8:"user_url";s:0:"";s:10:"user_email";s:10:"da@yah.com";s:4:"role";s:10:"subscriber";s:9:"form_name";s:11:"unspecified";s:28:"wppb_login_after_register_da";b:0;}',
+                    'meta' => 'a:10:{s:10:"user_login";s:2:"da";s:10:"first_name";s:0:"";s:9:"last_name";s:0:"";s:8:"nickname";s:0:"";s:11:"description";s:0:"";s:8:"user_url";s:0:"";s:10:"user_email";s:10:"da@yah.com";s:4:"role";s:10:"subscriber";s:9:"form_name";s:11:"unspecified";s:28:"wppb_login_after_register_da";b:0;}',
                 ),
             );
 
@@ -94,10 +93,22 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_profile_builder_Actions_pbp_confi
 
                     $success = $activation_message === 'ok' ? true : false;
 
+                    $response_data = WPWHPRO()->payload_policy->remove_sensitive_keys( $user_data );
+
+                    if( isset( $response_data['meta'] ) ){
+                        $signup_meta = maybe_unserialize( $response_data['meta'] );
+
+                        if( is_array( $signup_meta ) ){
+                            $response_data['meta'] = serialize( WPWHPRO()->payload_policy->remove_sensitive_keys( $signup_meta ) );
+                        } else {
+                            unset( $response_data['meta'] );
+                        }
+                    }
+
                     $return_args = array (
                         'success' => $success,
                         'msg' => $activation_message,
-                        'data' => $user_data
+                        'data' => $response_data
                     );
 
                 }

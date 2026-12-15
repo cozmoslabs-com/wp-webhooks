@@ -33,12 +33,10 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_profile_builder_Actions_pbp_appro
                 'data' => array(
                     'ID' => '75',
                     'user_login' => 'test',
-                    'user_pass' => '$wp$2y$10$LWQaSMuS80tL5brpHjkDnu0VXR2IQEuyI532hHDnPuxKqV8PPgCE2',
                     'user_nicename' => 'test',
                     'user_email' => 'test@yahoo.com',
                     'user_url' => '',
                     'user_registered' => '2025-12-18 15:13:44',
-                    'user_activation_key' => '',
                     'user_status' => '0',
                     'display_name' => 'test',
                 ),
@@ -104,7 +102,7 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_profile_builder_Actions_pbp_appro
                 $return_args = array (
                     'success' => true,
                     'msg' => 'The user was successfully approved.',
-                    'data' => $user_data->data
+                    'data' => WPWHPRO()->payload_policy->remove_sensitive_keys( (array) $user_data->data )
                 );
             }
 
