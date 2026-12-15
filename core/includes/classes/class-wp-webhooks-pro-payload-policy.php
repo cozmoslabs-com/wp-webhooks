@@ -539,13 +539,13 @@ class WP_Webhooks_Pro_Payload_Policy {
 	/**
 	 * Prepare a post for an action response without its password
 	 *
-	 * - keeps the JSON shape of a WP_Post, plus any properties an action attached (meta_data, acf_data, taxonomies), so integrations read the same paths
-	 * - returns an object, so do_action callbacks that read $post->ID keep working
+	 * - returns a copy of the WP_Post, so integrations read the same JSON paths and do_action callbacks still get a WP_Post
+	 * - keeps any properties an action attached (meta_data, acf_data, taxonomies)
 	 * - replaces post_password with a has_password boolean
 	 * - returns anything that is not a WP_Post unchanged, e.g. null or a post ID from a fields=ids query
 	 *
 	 * @param WP_Post|mixed $post - the post to return
-	 * @return object|mixed - the post without its password
+	 * @return WP_Post|mixed - a copy of the post without its password
 	 */
 	public function get_post_response( $post ){
 
@@ -553,11 +553,11 @@ class WP_Webhooks_Pro_Payload_Policy {
 			return $post;
 		}
 
-		$response = get_object_vars( $post );
-		$response['has_password'] = $post->post_password !== '';
-		unset( $response['post_password'] );
+		$response = clone $post;
+		$response->has_password = $post->post_password !== '';
+		unset( $response->post_password );
 
-		return (object) $response;
+		return $response;
 	}
 
 	/**
@@ -566,29 +566,54 @@ class WP_Webhooks_Pro_Payload_Policy {
 	 * - removes every key remove_sensitive_keys() removes
 	 * - removes keys whose names look harmless but hold a secret, e.g. the WooCommerce order key that opens an order without a login
 	 * - walks nested arrays, as ACF returns group and repeater sub-fields nested
-	 * - passes posts through get_post_response(), as ACF post object and relationship fields return WP_Post objects
+	 * - strips posts and users, as ACF post and user fields can return WP_Post and WP_User objects
 	 *
 	 * @param array|mixed $meta - post meta as get_post_meta() or ACF's get_fields() return it
 	 * @return array|mixed - the meta without secret keys
 	 */
 	public function remove_sensitive_post_meta( $meta ){
 
+		$secret_keys = apply_filters( 'wpwhpro/admin/payload_policy/secret_post_meta_keys', array(
+			'_order_key',
+			'_edd_payment_purchase_key',
+		) );
+
+		return $this->remove_post_meta_keys( $meta, array_flip( (array) $secret_keys ) );
+	}
+
+	/**
+	 * Walk post meta and remove the secret keys at every depth
+	 *
+	 * @param mixed $meta - the current meta node
+	 * @param array $secret_keys - a lookup of known secret keys ( key => index )
+	 * @return mixed - the node without secret keys
+	 */
+	private function remove_post_meta_keys( $meta, $secret_keys ){
+
 		if( $meta instanceof WP_Post ){
 			return $this->get_post_response( $meta );
+		}
+
+		if( $meta instanceof WP_User ){
+			return $this->get_user_response( $meta );
 		}
 
 		if( ! is_array( $meta ) ){
 			return $meta;
 		}
 
-		$secret_keys = apply_filters( 'wpwhpro/admin/payload_policy/secret_post_meta_keys', array(
-			'_order_key',
-			'_edd_payment_purchase_key',
-		) );
+		// integer keys, such as the value lists of get_post_meta() or ACF repeater rows, cannot match a key name
+		if( count( array_filter( array_keys( $meta ), 'is_string' ) ) > 0 ){
+			$meta = array_diff_key( $this->remove_sensitive_keys( $meta ), $secret_keys );
+		}
 
-		$meta = array_diff_key( $this->remove_sensitive_keys( $meta ), array_flip( (array) $secret_keys ) );
+		foreach( $meta as $key => $value ){
+			if( is_array( $value ) || is_object( $value ) ){
+				$meta[ $key ] = $this->remove_post_meta_keys( $value, $secret_keys );
+			}
+		}
 
-		return array_map( array( $this, 'remove_sensitive_post_meta' ), $meta );
+		return $meta;
 	}
 
 }
