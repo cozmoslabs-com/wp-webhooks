@@ -239,7 +239,7 @@ function my_custom_callback_function( $check, $return_args ){
 			$upload_dir = wp_upload_dir( null, false );
 			$uploads_path = realpath( $upload_dir['basedir'] );
 			foreach( $attachments as $key => $file ){
-				$file_path = is_string( $file ) ? realpath( $file ) : false;
+				$file_path = ( is_string( $file ) && strpos( $file, "\0" ) === false ) ? realpath( $file ) : false;
 
 				if(
 					empty( $uploads_path )
