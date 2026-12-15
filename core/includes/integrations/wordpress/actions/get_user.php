@@ -412,7 +412,7 @@ function my_custom_callback_function( $return_args, $user_value, $value_type, $u
 						$return_args['user_posts_url'] = get_author_posts_url( $user->ID );
 
 						if( WPWHPRO()->helpers->is_plugin_active( 'advanced-custom-fields' ) ){
-							$return_args['acf_meta'] = get_fields( 'user_' . $user->ID );
+							$return_args['acf_meta'] = WPWHPRO()->payload_policy->remove_sensitive_keys( get_fields( 'user_' . $user->ID ) );
 						}
 
 					} else {
