@@ -524,7 +524,7 @@ class WP_Webhooks_Pro_Payload_Policy {
 	 *
 	 * - removes every key that is_sensitive_key() flags
 	 * - a meta row ( meta_key, meta_value ) whose meta_key is flagged loses its values, since the key name is data there
-	 * - a nested WP_User goes through get_user_response()
+	 * - a nested WP_User goes through get_user_response(), and a nested WP_Post is walked as an array, which drops post_password
 	 *
 	 * @param array|mixed $data - e.g. user meta, a database row or echoed request data
 	 * @return array|mixed - the data without sensitive keys; anything that is not an array comes back unchanged
@@ -544,6 +544,8 @@ class WP_Webhooks_Pro_Payload_Policy {
 				unset( $data[ $key ] );
 			} elseif( $value instanceof WP_User ){
 				$data[ $key ] = $this->get_user_response( $value );
+			} elseif( $value instanceof WP_Post ){
+				$data[ $key ] = $this->remove_sensitive_keys( get_object_vars( $value ) );
 			} elseif( is_array( $value ) ){
 				$data[ $key ] = $this->remove_sensitive_keys( $value );
 			}
