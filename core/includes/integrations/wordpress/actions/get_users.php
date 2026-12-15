@@ -499,7 +499,7 @@ function my_custom_callback_function( $return_args, $user_query, $args, $return_
 					return true;
 				}
 
-				if( isset( $clause['compare_key'] ) && ! in_array( strtoupper( $clause['compare_key'] ), array( '=', 'IN', 'EXISTS' ), true ) ){
+				if( isset( $clause['compare_key'] ) && ( ! is_string( $clause['compare_key'] ) || ! in_array( strtoupper( $clause['compare_key'] ), array( '=', 'IN', 'EXISTS' ), true ) ) ){
 					return true;
 				}
 

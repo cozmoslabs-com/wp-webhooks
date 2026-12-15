@@ -482,8 +482,8 @@ class WP_Webhooks_Pro_Payload_Policy {
 
 		$haystack = strtolower( (string) $key );
 
-		// the core credentials stay sensitive even when a site trims the patterns
-		if( in_array( $haystack, array( 'user_pass', 'user_activation_key', 'session_tokens' ), true ) ){
+		// the core credentials and 2FA secrets stay sensitive even when a site trims the patterns
+		if( in_array( $haystack, array( 'user_pass', 'user_activation_key', 'session_tokens', '_application_passwords' ), true ) || strpos( $haystack, '_two_factor_' ) === 0 || strpos( $haystack, 'wp_2fa_' ) === 0 ){
 			return true;
 		}
 
