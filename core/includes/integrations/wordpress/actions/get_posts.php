@@ -469,11 +469,7 @@ function my_custom_callback_function( $return_args, $post_query, $args, $return_
 
 						switch( $single_return ){
 							case 'all':
-								$query_response = get_object_vars( $post_query );
-								$query_response['posts'] = is_array( $post_query->posts ) ? array_map( array( WPWHPRO()->payload_policy, 'get_post_response' ), $post_query->posts ) : $post_query->posts;
-								$query_response['post'] = WPWHPRO()->payload_policy->get_post_response( $post_query->post );
-								$query_response['queried_object'] = WPWHPRO()->payload_policy->get_post_response( $post_query->queried_object );
-								$return_args['data'][ $single_return ] = $query_response;
+								$return_args['data'][ $single_return ] = $post_query;
 								break;
 							case 'posts':
 								$return_args['data'][ $single_return ] = $post_query->posts;
@@ -575,6 +571,14 @@ function my_custom_callback_function( $return_args, $post_query, $args, $return_
 
 					if( isset( $return_args['data']['post'] ) ){
 						$return_args['data']['post'] = WPWHPRO()->payload_policy->get_post_response( $return_args['data']['post'] );
+					}
+
+					if( isset( $return_args['data']['all'] ) ){
+						$query_response = (object) get_object_vars( $post_query );
+						$query_response->posts = is_array( $post_query->posts ) ? array_map( array( WPWHPRO()->payload_policy, 'get_post_response' ), $post_query->posts ) : $post_query->posts;
+						$query_response->post = WPWHPRO()->payload_policy->get_post_response( $post_query->post );
+						$query_response->queried_object = WPWHPRO()->payload_policy->get_post_response( $post_query->queried_object );
+						$return_args['data']['all'] = $query_response;
 					}
 
 					$return_args['msg'] = WPWHPRO()->helpers->translate( "Query was successfully executed.", 'action-get_posts-success' );
