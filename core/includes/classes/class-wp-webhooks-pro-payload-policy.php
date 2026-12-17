@@ -482,6 +482,11 @@ class WP_Webhooks_Pro_Payload_Policy {
 
 		$haystack = strtolower( (string) $key );
 
+		// the core credentials and 2FA secrets stay sensitive even when a site trims the patterns
+		if( in_array( $haystack, array( 'user_pass', 'user_activation_key', 'session_tokens', '_application_passwords' ), true ) || strpos( $haystack, '_two_factor_' ) === 0 || strpos( $haystack, 'wp_2fa_' ) === 0 ){
+			return true;
+		}
+
 		// flag on the first substring hit (e.g. "session" matches "session_tokens")
 		foreach( $patterns as $pattern ){
 			if( strpos( $haystack, strtolower( $pattern ) ) !== false ){
@@ -515,21 +520,34 @@ class WP_Webhooks_Pro_Payload_Policy {
 	}
 
 	/**
-	 * Remove every top-level key that holds a credential
+	 * Remove every key that holds a credential, at any depth
 	 *
-	 * - always removes the core credential keys, so trimming the sensitive patterns for the UI cannot expose them
-	 * - removes every other key that is_sensitive_key() flags
+	 * - removes every key that is_sensitive_key() flags
+	 * - a meta row ( meta_key, meta_value ) whose meta_key is flagged loses its values, since the key name is data there
+	 * - a nested WP_User goes through get_user_response(), and a nested WP_Post is walked as an array, which drops post_password
 	 *
-	 * @param array $data - e.g. user meta, a database row or echoed request data
-	 * @return array - the data without sensitive keys
+	 * @param array|mixed $data - e.g. user meta, a database row or echoed request data
+	 * @return array|mixed - the data without sensitive keys; anything that is not an array comes back unchanged
 	 */
 	public function remove_sensitive_keys( $data ){
 
-		$credential_keys = array( 'user_pass', 'user_activation_key', 'session_tokens' );
+		if( ! is_array( $data ) ){
+			return $data;
+		}
+
+		if( isset( $data['meta_key'] ) && is_scalar( $data['meta_key'] ) && $this->is_sensitive_key( $data['meta_key'] ) ){
+			unset( $data['meta_value'], $data['prev_value'] );
+		}
 
 		foreach( $data as $key => $value ){
-			if( in_array( $key, $credential_keys, true ) || $this->is_sensitive_key( $key ) ){
+			if( $this->is_sensitive_key( $key ) ){
 				unset( $data[ $key ] );
+			} elseif( $value instanceof WP_User ){
+				$data[ $key ] = $this->get_user_response( $value );
+			} elseif( $value instanceof WP_Post ){
+				$data[ $key ] = $this->remove_sensitive_keys( get_object_vars( $value ) );
+			} elseif( is_array( $value ) ){
+				$data[ $key ] = $this->remove_sensitive_keys( $value );
 			}
 		}
 

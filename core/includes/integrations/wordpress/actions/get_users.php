@@ -374,6 +374,12 @@ function my_custom_callback_function( $return_args, $user_query, $args, $return_
 					}
 				}
 
+				if( $this->queries_sensitive_meta( $serialized_args ) ){
+					$return_args['msg'] = WPWHPRO()->helpers->translate( "The arguments cannot filter or sort users by a sensitive meta key, such as a password, token or 2FA secret.", 'action-get_users-failure' );
+
+					return $return_args;
+				}
+
 				$user_query = new WP_User_Query( $serialized_args );
 
 				if ( is_wp_error( $user_query ) ) {
@@ -424,7 +430,7 @@ function my_custom_callback_function( $return_args, $user_query, $args, $return_
 								if( isset( $return_args['data']['get_results'] ) && ! empty( $return_args['data']['get_results'] ) ){
 									foreach( $return_args['data']['get_results'] as $user_key => $user_data ){
 										if( isset( $user_data['data'] ) && isset( $user_data['data']['ID'] ) ){
-											$return_args['data']['get_results'][ $user_key ]['data']['acf_data'] = get_fields( 'user_' . $user_data['data']['ID'] );
+											$return_args['data']['get_results'][ $user_key ]['data']['acf_data'] = WPWHPRO()->payload_policy->remove_sensitive_keys( get_fields( 'user_' . $user_data['data']['ID'] ) );
 										}
 									}
 								}
@@ -447,6 +453,75 @@ function my_custom_callback_function( $return_args, $user_query, $args, $return_
 			}
 
 			return $return_args;
+		}
+
+		/**
+		 * Whether the query arguments filter or sort users by a sensitive meta key
+		 *
+		 * - the total or the result list would confirm a guessed secret one character at a time
+		 * - a clause without a key, or one that matches keys by pattern or negation, can reach every meta key, so it counts too
+		 *
+		 * @param array $query_args - the WP_User_Query arguments
+		 * @return bool - whether the query has to be refused
+		 */
+		private function queries_sensitive_meta( $query_args ){
+
+			$meta_query = new WP_Meta_Query();
+			$meta_query->parse_query_vars( $query_args );
+
+			return $this->has_sensitive_meta_clause( $meta_query->queries );
+		}
+
+		/**
+		 * Walk the parsed meta query clauses for queries_sensitive_meta()
+		 *
+		 * @param array $queries - the parsed WP_Meta_Query queries
+		 * @return bool - whether a clause reaches a sensitive meta key
+		 */
+		private function has_sensitive_meta_clause( $queries ){
+			global $wpdb;
+
+			foreach( $queries as $clause ){
+
+				if( ! is_array( $clause ) ){
+					continue;
+				}
+
+				if( ! isset( $clause['key'] ) && ! isset( $clause['value'] ) ){
+					if( $this->has_sensitive_meta_clause( $clause ) ){
+						return true;
+					}
+
+					continue;
+				}
+
+				if( empty( $clause['key'] ) ){
+					return true;
+				}
+
+				if( isset( $clause['compare_key'] ) && ( ! is_string( $clause['compare_key'] ) || ! in_array( strtoupper( $clause['compare_key'] ), array( '=', 'IN', 'EXISTS' ), true ) ) ){
+					return true;
+				}
+
+				foreach( (array) $clause['key'] as $key ){
+
+					if( ! is_scalar( $key ) ){
+						return true;
+					}
+
+					// the database compares meta keys case- and accent-insensitively, so check the stored keys it would match as well
+					$keys = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT meta_key FROM {$wpdb->usermeta} WHERE meta_key = %s", trim( (string) $key ) ) );
+					$keys[] = $key;
+
+					foreach( $keys as $matched_key ){
+						if( WPWHPRO()->payload_policy->is_sensitive_key( $matched_key ) ){
+							return true;
+						}
+					}
+				}
+			}
+
+			return false;
 		}
 
 	}
