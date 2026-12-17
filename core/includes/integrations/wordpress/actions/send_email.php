@@ -85,6 +85,7 @@ if ( ! class_exists( 'WP_Webhooks_Integrations_wordpress_Actions_send_email' ) )
 	<li><strong>Direct path</strong>: <?php echo WPWHPRO()->helpers->translate( "The fist line adds a jpeg image to the email. It does it by using the direct path of the image on the server.", $translation_ident ); ?></li>
 	<li><strong>Dynamic path</strong>: <?php echo WPWHPRO()->helpers->translate( "In case you do not want to hardcode the dynamic path, you can also use our <strong>{content-dir}</strong> tag, which automatically adds the direct path.", $translation_ident ); ?></li>
 </ol>
+<?php echo WPWHPRO()->helpers->translate( "Only files inside the uploads directory (wp-content/uploads) can be attached. The request fails if an attachment points anywhere else.", $translation_ident ); ?>
 		<?php
 		$parameter['attachments']['description'] = ob_get_clean();
 
@@ -232,6 +233,25 @@ function my_custom_callback_function( $check, $return_args ){
 				foreach( $attachments as $key => $file ){
 					$attachments[ $key ] = str_replace( '{content-dir}', WP_CONTENT_DIR, $file );
 				}
+			}
+
+			//Attach only existing files inside the uploads directory
+			$upload_dir = wp_upload_dir( null, false );
+			$uploads_path = realpath( $upload_dir['basedir'] );
+			foreach( $attachments as $key => $file ){
+				$file_path = ( is_string( $file ) && strpos( $file, "\0" ) === false ) ? realpath( $file ) : false;
+
+				if(
+					empty( $uploads_path )
+					|| empty( $file_path )
+					|| ! is_file( $file_path )
+					|| strpos( $file_path, rtrim( $uploads_path, '/\\' ) . DIRECTORY_SEPARATOR ) !== 0
+				){
+					$return_args['msg'] = WPWHPRO()->helpers->translate( "Every attachment must be an existing file inside the uploads directory.", 'action-send_email-failure' );
+					return $return_args;
+				}
+
+				$attachments[ $key ] = $file_path;
 			}
 
 			$check = wp_mail( $send_to, $subject, $message, $headers, $attachments );
