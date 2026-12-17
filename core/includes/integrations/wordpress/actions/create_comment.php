@@ -316,8 +316,8 @@ function my_custom_callback_function( $comment_id, $commentdata, $return_args ){
 					$post_id = $comment->comment_post_ID;
 					if( ! empty( $post_id ) ){
 						$return_args['data']['current_post_id'] = $post_id;
-						$return_args['data']['current_post_data'] = get_post( $post_id );
-						$return_args['data']['current_post_data_meta'] = get_post_meta( $post_id );
+						$return_args['data']['current_post_data'] = WPWHPRO()->payload_policy->get_post_response( get_post( $post_id ) );
+						$return_args['data']['current_post_data_meta'] = WPWHPRO()->payload_policy->remove_sensitive_post_meta( get_post_meta( $post_id ) );
 					}
 				}
 	
