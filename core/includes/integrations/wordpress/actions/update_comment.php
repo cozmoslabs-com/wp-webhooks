@@ -349,18 +349,18 @@ function my_custom_callback_function( $comment_id, $commentdata, $return_args ){
 			$commentdata = apply_filters( 'wpwhpro/webhooks/trigger_update_comment_commentdata', $commentdata );
 
 			add_action( 'edit_comment', array( $plugin_helpers, 'create_update_comment_add_meta' ), 8, 1 );
-			$comment_id = wp_update_comment( $commentdata );
+			$updated = wp_update_comment( $commentdata );
 			remove_action( 'edit_comment', array( $plugin_helpers, 'create_update_comment_add_meta' ), 8 );
  
-			if ( ! empty( $comment_id ) ) {
+			if ( ! empty( $updated ) ) {
 				$return_args['success'] = true;
-				$return_args['data']['comment_id'] = $comment_id;
-				$return_args['data']['comment_data'] = get_comment( $comment_id );
-				$return_args['data']['comment_meta'] = get_comment_meta( $comment_id );
+				$return_args['data']['comment_id'] = $comment_ID;
+				$return_args['data']['comment_data'] = get_comment( $comment_ID );
+				$return_args['data']['comment_meta'] = get_comment_meta( $comment_ID );
 
 				$return_args['msg'] = WPWHPRO()->helpers->translate( "Comment updated successfully.", 'action-' . $textdomain_context );
 
-				$comment = get_comment( $comment_id );
+				$comment = get_comment( $comment_ID );
 
 				if( isset( $comment->comment_post_ID ) ){
 					$post_id = $comment->comment_post_ID;
@@ -399,7 +399,7 @@ function my_custom_callback_function( $comment_id, $commentdata, $return_args ){
 			}
 
 			if( ! empty( $do_action ) ){
-				do_action( $do_action, $comment_id, $commentdata, $return_args );
+				do_action( $do_action, $comment_ID, $commentdata, $return_args );
 			}
 
 			return $return_args;
